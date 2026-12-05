@@ -230,7 +230,7 @@ docker run -d --name om-e2e-$ID-redis --network $NET --network-alias redis redis
 until docker exec om-e2e-$ID-postgres pg_isready -U openmanga -d openmanga; do sleep 1; done
 docker run --rm --network $NET $ENV $VOLS openmanga-app:e2e-$ID bun apps/api/src/cli/bootstrap.ts
 docker run -d --name om-e2e-$ID-api --network $NET --network-alias api $ENV $VOLS openmanga-app:e2e-$ID bun apps/api/src/server.ts
-docker run -d --name om-e2e-$ID-worker --network $NET --network-alias worker $ENV $VOLS openmanga-app:e2e-$ID bun apps/worker/src/main.ts
+docker run -d --name om-e2e-$ID-worker --network $NET --network-alias worker $ENV $VOLS openmanga-app:e2e-$ID bun apps/worker/src/standby.ts
 docker run -d --name om-e2e-$ID-nginx --network $NET --network-alias nginx -e ASSET_CSP_ORIGIN= \
   -v om-e2e-$ID-assets:/data/assets:ro openmanga-nginx:e2e-$ID
 until docker exec om-e2e-$ID-nginx wget -qO- http://127.0.0.1/readyz >/dev/null; do sleep 2; done

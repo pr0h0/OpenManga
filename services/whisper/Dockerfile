@@ -6,7 +6,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY app.py .
+COPY app.py engine.py ./
 RUN useradd -r -u 10001 -m whisper && mkdir -p /cache /tmp/uploads && chown -R whisper /cache /srv /tmp/uploads
 USER whisper
 EXPOSE 8000

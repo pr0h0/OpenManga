@@ -15,7 +15,14 @@ import {
   sql,
 } from "@openmanga/db";
 import { hashOf } from "@openmanga/domain";
-import { addToOutbox, type EventBus, type JobQueue, type OutboxDispatcher, type QueueName } from "@openmanga/queue";
+import {
+  addToOutbox,
+  type EventBus,
+  type JobQueue,
+  type OutboxDispatcher,
+  type QueueName,
+  RENDER_EXPORT_KINDS,
+} from "@openmanga/queue";
 
 export const QUEUE_FOR_KIND: Record<GenerationKind, QueueName> = {
   story_analysis: "text-ai",
@@ -57,13 +64,7 @@ export const QUEUE_FOR_KIND: Record<GenerationKind, QueueName> = {
 };
 
 type ExportKind = (typeof exportJobs.$inferSelect)["kind"];
-const RENDER_KINDS: ReadonlySet<ExportKind> = new Set([
-  "video_pages",
-  "video_panels",
-  "video_shorts",
-  "project_import",
-  "social_publish",
-]);
+const RENDER_KINDS: ReadonlySet<ExportKind> = new Set(RENDER_EXPORT_KINDS satisfies readonly ExportKind[]);
 
 /**
  * Video renders, imports and publishing (a long upload) take the `render` queue, so they never hold up a PDF or a ZIP.

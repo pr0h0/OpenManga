@@ -44,7 +44,7 @@ Measured resident memory of each container on a running instance under light loa
 | Container | Memory |
 | --- | --- |
 | api | 77 MiB |
-| worker | 83 MiB |
+| worker | 83 MiB working; ~20 MiB idle (standby, see `WORKER_IDLE_STOP_SECONDS`) |
 | postgres | 114 MiB |
 | nginx | 11 MiB |
 | redis | 12 MiB |
@@ -72,26 +72,30 @@ The exceptions are video export and local TTS.
 Local TTS is opt-in twice: `TTS_ENABLED=true` (the default) and the `tts` compose profile
 (`COMPOSE_PROFILES=...,tts`). With Whisper (below) it is one of the two Python services and the components with a real memory footprint.
 
-- The container runs **`KOKORO_WORKERS` uvicorn processes** (default 4). Each process loads **its own copy** of
-  Kokoro-82M and its own torch runtime, which is why memory scales linearly with the worker count: measured 3.8 GiB
-  total at 4 workers, roughly 0.95 GiB per process. `KOKORO_WORKERS=1` brings that down to about one model copy, at
-  one segment synthesised at a time.
+- The model runs in up to **`KOKORO_WORKERS` processes** (default 4), started on demand. Each loads **its own copy**
+  of Kokoro-82M and its own torch runtime, so memory while synthesising scales with how many are busy: measured
+  3.8 GiB at 4, roughly 0.95 GiB each. `KOKORO_WORKERS=1` caps it at one model copy, at one segment at a time.
+- Idle, the container holds only its small HTTP process (~50 MB): the model processes stop after
+  `KOKORO_IDLE_UNLOAD_SECONDS` (default 600) without a request, and the next request starts them again, waiting a few
+  seconds for the model to load. `0` keeps them up once started.
 - Each process is limited to `KOKORO_THREADS` threads (`OMP_NUM_THREADS` / `MKL_NUM_THREADS`, default 2). Keep
   `KOKORO_WORKERS × KOKORO_THREADS` at or below the host's core count — the defaults assume 8 cores.
 - Set `TTS_WORKER_CONCURRENCY` equal to `KOKORO_WORKERS`. Higher worker concurrency only queues requests at Kokoro.
 - Measured serial throughput at the default settings: about 18 narration segments per minute.
 - `KOKORO_DEVICE=cpu` is the default. GPU needs a compose override and a CUDA torch build (see `docs/DEPLOYMENT.md`).
-- The model weights are **not** shipped in the image. On first start the container downloads them from HuggingFace
-  into the `kokoro-cache` volume — measured 314 MB. Expect the health check to stay red for a few minutes
-  (`start_period` is 120 s). For an air-gapped install, pre-seed the volume at `HF_HOME=/cache/huggingface`.
+- The model weights are **not** shipped in the image. The first synthesis downloads them from HuggingFace into the
+  `kokoro-cache` volume — measured 314 MB — so it takes a few minutes. For an air-gapped install, pre-seed the volume
+  at `HF_HOME=/cache/huggingface`.
 
 To skip it entirely, set `TTS_ENABLED=false` and leave `tts` out of `COMPOSE_PROFILES`. Narration audio can then come
 from a BYOK cloud voice provider (OpenAI, Gemini or ElevenLabs) instead.
 
 ## Whisper speech recognition (profile `stt`)
 
-Optional, for importing narration recorded elsewhere. One process with `large-v3-turbo` (int8, CPU) holds ~1.5 GB once
-loaded (`mem_limit: 4g`); the model is ~1.6 GB in the `whisper-cache` volume. A transcription uses every core
+Optional, for importing narration recorded elsewhere. One model process with `large-v3-turbo` (int8, CPU) holds ~1.5 GB
+while loaded (`mem_limit: 4g`); the model is ~1.6 GB in the `whisper-cache` volume, downloaded by the first import. The
+process starts with the first transcription and stops after `WHISPER_IDLE_UNLOAD_SECONDS` (default 300) without one, so
+an idle container holds only its small HTTP process. A transcription uses every core
 (`WHISPER_THREADS=0`) and they run one at a time: ~0.55× real time on 8 cores, so a 30-minute recording takes ~15 minutes.
 
 ## Disk

@@ -1,21 +1,16 @@
-import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { getConfig } from "@openmanga/config";
 import {
   announceWorker,
-  type Capability,
   createWorker,
   forgetWorker,
   OutboxDispatcher,
-  parseWorkerQueues,
   QUEUE_PREFIX,
   Queue,
   type QueueName,
-  servableQueues,
   type WorkerInfo,
-  workerCapabilities,
 } from "@openmanga/queue";
 import { buildWorkerDeps } from "./deps.ts";
 import {
@@ -25,17 +20,12 @@ import {
   maintenanceProcessor,
   ttsProcessor,
 } from "./processors.ts";
+import { buildVersion, selectQueues } from "./queues.ts";
 
 const config = getConfig();
 const { deps, redis, close } = buildWorkerDeps(config);
 const log = deps.logger;
-// What this machine can do decides which of its queues it takes: a queue it cannot serve waits for a worker that can.
-const detected: Capability[] = [
-  ...(Bun.which("ffmpeg") && Bun.which("ffprobe") ? (["ffmpeg"] as const) : []),
-  ...(config.TTS_ENABLED ? (["tts"] as const) : []),
-];
-const capabilities = workerCapabilities(config.WORKER_CAPABILITIES, detected);
-const { consumed, refused } = servableQueues(parseWorkerQueues(config.WORKER_QUEUES), capabilities);
+const { capabilities, consumed, refused } = selectQueues(config);
 for (const r of refused) log.warn("worker leaves a queue it cannot serve", { queue: r.queue, missing: r.missing });
 await mkdir(config.TEMP_ROOT, { recursive: true }).catch(() => {});
 
@@ -117,13 +107,7 @@ const self: WorkerInfo = {
   queues: consumed,
   capabilities,
   refused,
-  version: (() => {
-    try {
-      return (JSON.parse(readFileSync("build-info.json", "utf8")) as { version?: string }).version ?? null;
-    } catch {
-      return null;
-    }
-  })(),
+  version: buildVersion(),
   startedAt: new Date().toISOString(),
   lastSeen: new Date().toISOString(),
 };

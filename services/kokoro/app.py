@@ -1,25 +1,32 @@
-"""Local Kokoro-82M TTS service. Internal only (Docker network); never exposed publicly."""
+"""Local Kokoro-82M TTS service. Internal only (Docker network); never exposed publicly.
 
-import io
+This process only serves HTTP. The model lives in a pool of KOKORO_WORKERS processes that start on the first request
+and stop after KOKORO_IDLE_UNLOAD_SECONDS without one, so an idle service holds no model and no torch runtime.
+"""
+
 import logging
+import multiprocessing
 import os
 import threading
 import time
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from importlib.metadata import version
 
-import numpy as np
-import soundfile as sf
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+import engine
+
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","service":"kokoro","msg":"%(message)s"}')
 log = logging.getLogger("kokoro")
 
-SAMPLE_RATE = 24000
-REPO_ID = os.environ.get("KOKORO_REPO_ID", "hexgrad/Kokoro-82M")
-DEVICE = os.environ.get("KOKORO_DEVICE", "cpu")
 MAX_CHARS = int(os.environ.get("KOKORO_MAX_CHARS", "5000"))
-PRELOAD = [v for v in os.environ.get("KOKORO_PRELOAD_VOICES", "af_heart").split(",") if v]
+WORKERS = max(1, int(os.environ.get("KOKORO_WORKERS", "1")))
+# 0 keeps the model loaded once it is up.
+IDLE_SECONDS = int(os.environ.get("KOKORO_IDLE_UNLOAD_SECONDS", "600"))
+MODEL_VERSION = f"kokoro-82m/{version('kokoro')}"
 
 VOICES = [
     ("af_heart", "Heart", "en-us", "female"), ("af_bella", "Bella", "en-us", "female"), ("af_nicole", "Nicole", "en-us", "female"),
@@ -40,39 +47,49 @@ VOICES = [
 ]
 VOICE_IDS = {v[0] for v in VOICES}
 
-state = {"status": "loading", "detail": "starting", "model_version": None, "loaded_at": None}
-pipelines: dict = {}
-model = None
-lock = threading.Lock()
+pool: ProcessPoolExecutor | None = None
+inflight = 0
+last_used = time.monotonic()
+pool_lock = threading.Lock()
 
 
-def _load():
-    global model
-    try:
-        from kokoro import KModel, KPipeline  # noqa: F401  (heavy import)
-        import kokoro
-
-        state["detail"] = "downloading/loading model (first start can take a few minutes)"
-        t = time.time()
-        model = KModel(repo_id=REPO_ID).to(DEVICE).eval()
-        for v in PRELOAD:
-            _pipeline(v[0])
-        state.update(status="ready", detail="ok", model_version=f"kokoro-82m/{getattr(kokoro, '__version__', 'unknown')}", loaded_at=time.time())
-        log.info(f"model ready in {time.time() - t:.1f}s")
-    except Exception as e:  # pragma: no cover - reported via /health
-        state.update(status="error", detail=str(e)[:500])
-        log.exception("model load failed")
+def _acquire() -> ProcessPoolExecutor:
+    global pool, inflight, last_used
+    with pool_lock:
+        if pool is None:
+            # spawn, not fork: this process has threads, and a forked child would inherit their locks mid-flight.
+            pool = ProcessPoolExecutor(WORKERS, mp_context=multiprocessing.get_context("spawn"), initializer=engine.load)
+            log.info(f"model pool started ({WORKERS} processes, each loads the model on its first request)")
+        inflight += 1
+        last_used = time.monotonic()
+        return pool
 
 
-def _pipeline(lang_code: str):
-    from kokoro import KPipeline
+def _release(broken: ProcessPoolExecutor | None = None):
+    global pool, inflight, last_used
+    with pool_lock:
+        inflight -= 1
+        last_used = time.monotonic()
+        if broken is not None and pool is broken:
+            pool = None  # the next request starts a fresh one
+    if broken is not None:
+        broken.shutdown(wait=False, cancel_futures=True)
 
-    if lang_code not in pipelines:
-        pipelines[lang_code] = KPipeline(lang_code=lang_code, repo_id=REPO_ID, model=model)
-    return pipelines[lang_code]
+
+def _reaper():
+    global pool
+    while True:
+        time.sleep(15)
+        with pool_lock:
+            if pool is None or inflight or time.monotonic() - last_used < IDLE_SECONDS:
+                continue
+            idle, pool = pool, None
+        idle.shutdown(wait=True)
+        log.info(f"model pool stopped after {IDLE_SECONDS}s idle")
 
 
-threading.Thread(target=_load, daemon=True).start()
+if IDLE_SECONDS > 0:
+    threading.Thread(target=_reaper, daemon=True).start()
 app = FastAPI(title="Kokoro TTS", docs_url=None, redoc_url=None)
 
 
@@ -86,8 +103,9 @@ class SynthesizeRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    code = 200 if state["status"] == "ready" else 503
-    return JSONResponse(state, status_code=code)
+    # Ready while idle too: the model loads on demand, so a request is never refused for it being unloaded.
+    loaded = pool is not None
+    return JSONResponse({"status": "ready", "detail": "model loaded" if loaded else "idle (model loads on the next request)", "model_version": MODEL_VERSION, "loaded": loaded})
 
 
 @app.get("/voices")
@@ -97,8 +115,6 @@ def voices():
 
 @app.post("/synthesize")
 def synthesize(req: SynthesizeRequest):
-    if state["status"] != "ready":
-        raise HTTPException(status_code=503, detail=f"model {state['status']}: {state['detail']}")
     if req.voice not in VOICE_IDS:
         raise HTTPException(status_code=422, detail=f"unknown voice {req.voice}")
     if req.format != "wav":
@@ -107,18 +123,23 @@ def synthesize(req: SynthesizeRequest):
     if not text:
         raise HTTPException(status_code=422, detail="empty text")
     t = time.time()
+    p = _acquire()
+    broken = None
     try:
-        with lock:
-            pipeline = _pipeline(req.voice[0])
-            chunks = [np.asarray(audio, dtype=np.float32) for _, _, audio in pipeline(text, voice=req.voice, speed=req.speed, split_pattern=r"\n+") if audio is not None]
+        out = p.submit(engine.synthesize, text, req.voice, req.speed).result()
+    except BrokenProcessPool as e:
+        # The model failed to load, or a process died (out of memory). Report it; the next request tries again.
+        broken = p
+        log.exception("model process failed")
+        raise HTTPException(status_code=500, detail="synthesis error: the model process failed (see the kokoro log)") from e
     except Exception as e:
         log.exception("synthesis failed")
-        raise HTTPException(status_code=500, detail=f"synthesis error: {str(e)[:300]}") from e
-    if not chunks:
+        # The detail reaches the user's job error; paths and library internals stay in the log.
+        raise HTTPException(status_code=500, detail=f"synthesis error: {type(e).__name__} (see the kokoro log)") from e
+    finally:
+        _release(broken)
+    if out is None:
         raise HTTPException(status_code=422, detail="no audio produced for text")
-    audio = np.concatenate(chunks)
-    buf = io.BytesIO()
-    sf.write(buf, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
-    data = buf.getvalue()
-    log.info(f"synthesized chars={len(text)} voice={req.voice} seconds={len(audio) / SAMPLE_RATE:.2f} latency={time.time() - t:.2f}s")
-    return Response(content=data, media_type="audio/wav", headers={"x-model-version": state["model_version"] or "unknown", "x-sample-rate": str(SAMPLE_RATE)})
+    data, seconds = out
+    log.info(f"synthesized chars={len(text)} voice={req.voice} seconds={seconds:.2f} latency={time.time() - t:.2f}s")
+    return Response(content=data, media_type="audio/wav", headers={"x-model-version": MODEL_VERSION, "x-sample-rate": str(engine.SAMPLE_RATE)})
