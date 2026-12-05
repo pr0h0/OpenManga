@@ -95,6 +95,10 @@ def _run(path: str, lang: str | None, out: queue.Queue, gone: threading.Event):
     global last_used
     try:
         with busy:
+            if gone.is_set():
+                # The caller left while this request waited its turn: nothing to start.
+                log.info("transcription skipped: the caller went away before its turn")
+                return
             t = time.time()
             _, conn = _child()
             try:
