@@ -7,6 +7,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-05
+
+Idle containers no longer hold their full memory. No migrations. New settings, all optional:
+`WORKER_IDLE_STOP_SECONDS`, `KOKORO_IDLE_UNLOAD_SECONDS` and `WHISPER_IDLE_UNLOAD_SECONDS`; setting one to `0` keeps
+that process loaded all the time, as before. Pull the new images and run `docker compose up -d`.
+
+### Changed
+
+- **Worker:** the container idles as a small standby process (about 21 MiB) and starts the full worker only when
+  there is work: a queued, active or due job on one of its queues, a pending outbox row, an unfinished job row or a
+  provider batch still out. After `WORKER_IDLE_STOP_SECONDS` (default 300) without work it stops the full worker with
+  the normal graceful shutdown. The first job after an idle stretch waits about 2 s. While idle the standby keeps the
+  health check green and appears in Admin → Workers as `<host>-standby`. With a split render worker (`WORKER_QUEUES`),
+  each container wakes only for its own queues.
+- **Kokoro:** the model loads on the first narration and unloads after `KOKORO_IDLE_UNLOAD_SECONDS` (default 600)
+  idle; an idle container drops from about 4 GiB to about 40 MiB. The first narration after an idle spell takes a few
+  seconds longer.
+- **Whisper:** the model loads per import and unloads after `WHISPER_IDLE_UNLOAD_SECONDS` (default 300) idle; an idle
+  container drops from about 1.4 GiB to about 40 MiB.
+
+### Fixed
+
+- **Whisper:** an import whose caller disconnected (a cancelled or failed job) could leave the service stuck, so every
+  later import hung. Now the transcription stops and the next import starts at once. A model process that died
+  between imports is now cleaned up before a new one starts.
+
 ## [0.22.0] — 2026-11-22
 
 Finished videos can be published to social accounts through Zernio. No migrations and no new settings: each user
