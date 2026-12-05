@@ -1,5 +1,5 @@
 import type { Redis } from "ioredis";
-import { QUEUE_PREFIX, QUEUES, type QueueName } from "./index.ts";
+import { QUEUE_PREFIX, QUEUES, type QueueName } from "./names.ts";
 
 /**
  * What a worker can do. `ffmpeg` and `tts` are detected (ffmpeg and ffprobe on the path; narration synthesis on);
@@ -59,7 +59,6 @@ export type WorkerInfo = {
   lastSeen: string;
 };
 
-// Read when called: index.ts re-exports this module, so its constants are not set yet while this one loads.
 const key = (id = "") => `${QUEUE_PREFIX}:workers:${id}`;
 /** A worker that has not checked in for this long is gone. */
 export const WORKER_TTL_SECONDS = 90;

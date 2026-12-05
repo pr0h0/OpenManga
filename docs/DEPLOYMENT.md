@@ -329,7 +329,8 @@ Add a compose override with `deploy.resources.reservations.devices` for the koko
 ## Health and recovery
 
 - Every long-running service has a health check. The worker writes `/tmp/worker-heartbeat` (inside its own container) every 30 s and is
-  unhealthy after 2 minutes without it.
+  unhealthy after 2 minutes without it. While idle, its standby process writes the heartbeat (see `WORKER_IDLE_STOP_SECONDS`
+  in `docs/ARCHITECTURE.md`).
 - The hourly `maintenance` job fails jobs that have not written to their row for `STALLED_JOB_TIMEOUT_MINUTES`
   (120) and that no worker still holds, fails batched panels whose submitter died, and prunes expired sessions,
   reset tokens, unused derivatives, expired exports, trashed assets, old temp files and published outbox rows
