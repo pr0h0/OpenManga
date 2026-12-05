@@ -154,7 +154,7 @@ const EnvSchema = z.object({
    * The worker container idles as a small standby process and runs the full worker only while there is work, stopping
    * it after this many seconds without any (apps/worker/src/standby.ts). 0 keeps the full worker running.
    */
-  WORKER_IDLE_STOP_SECONDS: int(300),
+  WORKER_IDLE_STOP_SECONDS: z.coerce.number().int().min(0).default(300),
   /** Page clips a video export renders/encodes in parallel (each ffmpeg is roughly one core at veryfast). */
   VIDEO_ENCODE_CONCURRENCY: int(4),
   /**

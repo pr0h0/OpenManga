@@ -3,9 +3,10 @@
  * client, sharp and BullMQ loaded) runs as its child only while there is something to do, and gets a normal SIGTERM
  * shutdown after WORKER_IDLE_STOP_SECONDS with nothing. WORKER_IDLE_STOP_SECONDS=0 runs the full worker all the time.
  *
- * "Something to do", checked every POLL_MS: a job waiting, prioritized or active in a queue this worker takes, a
- * delayed one now due (a retry, a scheduler tick), an unpublished outbox row, an unfinished job row (which also covers
- * Redis having lost a job the worker's reconcile loop would republish), or a provider batch not yet ingested. The
+ * "Something to do", checked every POLL_MS and only for the queues this worker takes: a job waiting, prioritized or
+ * active, a delayed one now due (a retry, a scheduler tick), an unpublished outbox row, an unfinished job row (which
+ * also covers Redis having lost a job the worker's reconcile loop would republish), or, for the worker that takes
+ * `maintenance` (where the batch poll runs), a provider batch not yet ingested. The
  * 5-minute batch-poll tick alone does not count: with no batch out it has nothing to poll, and it would otherwise
  * keep the worker up for good.
  */
@@ -16,7 +17,7 @@ import { createLogger } from "@openmanga/logger";
 import { QUEUE_PREFIX } from "@openmanga/queue/names";
 import type { WorkerInfo } from "@openmanga/queue/workers";
 import { RedisClient, SQL, type Subprocess } from "bun";
-import { buildVersion, selectQueues } from "./queues.ts";
+import { buildVersion, selectQueues, wakeQuery } from "./queues.ts";
 
 const config = getConfig();
 const idleMs = config.WORKER_IDLE_STOP_SECONDS * 1000;
@@ -40,6 +41,8 @@ if (!idleMs) {
     lastSeen: "",
   };
 
+  const busyQuery = wakeQuery(consumed);
+
   const hasWork = async () => {
     // BullMQ scores delayed jobs as timestamp * 0x1000 + a counter.
     const due = String(Date.now() * 0x1000 + 0xfff);
@@ -54,13 +57,7 @@ if (!idleMs) {
       if (waiting || active || prioritized) return true;
       if ((delayed as string[]).some((id) => !id.startsWith("repeat:batch-poll:"))) return true;
     }
-    const unfinished = "('queued','submitted','processing','cancel_requested')";
-    const [row] = await sql.unsafe(`select
-      exists(select 1 from outbox where status = 'pending')
-      or exists(select 1 from generation_jobs where status in ${unfinished})
-      or exists(select 1 from audio_jobs where status in ${unfinished})
-      or exists(select 1 from export_jobs where status in ${unfinished})
-      or exists(select 1 from provider_batches where ingested_at is null) as busy`);
+    const [row] = await sql.unsafe(busyQuery);
     return Boolean(row.busy);
   };
 
@@ -71,6 +68,7 @@ if (!idleMs) {
   let notBefore = 0;
 
   const startChild = () => {
+    if (stopping) return;
     const started = Date.now();
     const proc = Bun.spawn(["bun", join(import.meta.dir, "main.ts")], { stdio: ["ignore", "inherit", "inherit"] });
     child = proc;
@@ -90,6 +88,8 @@ if (!idleMs) {
   // While the child runs, it is the one writing the heartbeat and announcing itself.
   const standbyHeartbeat = async () => {
     await Bun.write(join(tmpdir(), "worker-heartbeat"), String(Date.now())).catch(() => {});
+    // Shutdown removes the registry entry; a heartbeat finishing after it must not put it back.
+    if (stopping) return;
     await redis
       .send("SET", [standbyKey, JSON.stringify({ ...self, lastSeen: new Date().toISOString() }), "EX", "90"])
       .catch(() => {});
@@ -103,6 +103,8 @@ if (!idleMs) {
       log.warn("standby check failed", { error: e instanceof Error ? e.message : String(e) });
       return;
     }
+    // A signal can arrive while the check above runs; shutdown has then already looked for a child to stop.
+    if (stopping) return;
     const idle = Date.now() - lastWork >= idleMs;
     if (!child && !idle && Date.now() >= notBefore) startChild();
     else if (child && idle && !child.killed) {

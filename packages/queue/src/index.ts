@@ -4,7 +4,7 @@ import { DelayedError, type Job, Queue, type QueueEvents, Worker, type WorkerOpt
 import IORedis, { type Redis } from "ioredis";
 import { QUEUE_PREFIX, QUEUES, type QueueName } from "./names.ts";
 
-export { parseWorkerQueues, QUEUE_PREFIX, QUEUES, type QueueName } from "./names.ts";
+export { parseWorkerQueues, QUEUE_PREFIX, QUEUES, type QueueName, RENDER_EXPORT_KINDS } from "./names.ts";
 export { DelayedError };
 
 export type EnqueueOptions = { jobId: string; priority?: number; attempts?: number; delayMs?: number };

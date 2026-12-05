@@ -23,6 +23,15 @@ export const QUEUES = [
 ] as const;
 export type QueueName = (typeof QUEUES)[number];
 
+/** Export kinds that take the `render` queue (video renders, imports, publishing); every other kind takes `export`. */
+export const RENDER_EXPORT_KINDS = [
+  "video_pages",
+  "video_panels",
+  "video_shorts",
+  "project_import",
+  "social_publish",
+] as const;
+
 /**
  * The queues a worker consumes, from `WORKER_QUEUES` (comma-separated; empty means all). An unknown name throws, so a
  * typo stops the container at start instead of leaving a queue that nothing consumes.
