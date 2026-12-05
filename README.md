@@ -282,7 +282,7 @@ the `mock` compose profile, set `AI_ALLOW_PRIVATE_BASE_URLS=true` (development o
 See [docs/TESTING.md](docs/TESTING.md).
 
 ## Kokoro setup
-Enabled by the `tts` compose profile. The first start downloads `hexgrad/Kokoro-82M` into the `kokoro-cache` volume (not re-downloaded on restart). `/readyz` reports Kokoro separately; the app stays available while it loads or if TTS is disabled (`TTS_ENABLED=false`). Voices: American/British English plus es, fr, it, pt-br, hi.
+Enabled by the `tts` compose profile. The first narration downloads `hexgrad/Kokoro-82M` into the `kokoro-cache` volume (not re-downloaded on restart); the model loads on demand and unloads after `KOKORO_IDLE_UNLOAD_SECONDS` (default 600) idle. `/readyz` reports Kokoro separately; the app stays available while it loads or if TTS is disabled (`TTS_ENABLED=false`). Voices: American/British English plus es, fr, it, pt-br, hi.
 
 ## AI providers (bring your own key)
 Add keys in **Account → AI providers**. They are encrypted at rest (AES-256-GCM), shown only as `…last4`, usable
@@ -348,7 +348,7 @@ suggestions in the picker — any model id the provider accepts can be typed in.
 | --- | --- |
 | `migrate` exits 1 | `docker compose logs migrate`; usually `DATABASE_URL`/password mismatch with an existing `postgres-data` volume |
 | API refuses to start: "AI_MOCK_MODE=true is refused in production" | set `AI_MOCK_MODE=false` or use the `mock` HTTP profile instead |
-| Narration says "model is loading" | first Kokoro start is downloading the model; watch `docker compose logs -f kokoro` |
+| First narration is slow | Kokoro downloads its model on the first narration, and loads it again after an idle spell; watch `docker compose logs -f kokoro` |
 | Login works but session is lost | `COOKIE_SECURE=true` requires HTTPS; use `COOKIE_SECURE=false` for plain-HTTP local access |
 | `csrf_failed` from scripts | fetch `/api/auth/me` first and send the `om_csrf` cookie value as `x-csrf-token` |
 | Images 404 via `/cdn` | asset trashed or no project access; check `docker compose logs api nginx` |

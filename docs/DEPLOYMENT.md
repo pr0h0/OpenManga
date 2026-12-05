@@ -39,7 +39,7 @@ Profiles (set `COMPOSE_PROFILES` in `.env`):
 
 | Profile | Service | Notes |
 | --- | --- | --- |
-| `tts` | `kokoro` | Local narration voices. The `kokoro-cache` volume holds the model; the first start downloads it once. |
+| `tts` | `kokoro` | Local narration voices. The `kokoro-cache` volume holds the model (downloaded by the first narration); it loads on demand and unloads after `KOKORO_IDLE_UNLOAD_SECONDS` (default 600) idle. |
 | `stt` | `whisper` | Local speech recognition (faster-whisper, `WHISPER_MODEL`, default `large-v3-turbo`) for *Import recording* on the Narration page: a narration recorded elsewhere is cut into the segments it reads. The `whisper-cache` volume holds the model (~1.6 GB, downloaded by the first import); it loads per import and unloads after `WHISPER_IDLE_UNLOAD_SECONDS` (default 300) idle. About 0.55× real time on 8 CPU cores, so a 30-minute recording takes ~15 minutes. |
 | `mock` | `mock-ai` | HTTP mock of the OpenAI-compatible chat and images APIs, for zero-cost testing of the real provider code. |
 | `tunnel` | `cloudflared` | Public hostname without opening a port (see below). |

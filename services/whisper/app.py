@@ -4,6 +4,7 @@ This process only serves HTTP. The model runs in one child process that starts o
 WHISPER_IDLE_UNLOAD_SECONDS without one, so an idle service holds no model.
 """
 
+import asyncio
 import json
 import logging
 import multiprocessing
@@ -38,6 +39,8 @@ def _child():
     """The model process, started if needed. Call with `busy` held."""
     global child
     if child is None or not child[0].is_alive():
+        # A process that died between requests (out of memory?) is reaped and its pipe closed first.
+        _stop_child()
         # spawn, not fork: this process has threads, and a forked child would inherit their locks mid-flight.
         ctx = multiprocessing.get_context("spawn")
         conn, theirs = ctx.Pipe()
@@ -49,19 +52,24 @@ def _child():
     return child
 
 
-def _stop_child():
+def _stop_child(kill: bool = False):
+    """Stop the model process: politely between transcriptions, or with `kill` mid-transcription (the only way to
+    interrupt one)."""
     global child
     if child is None:
         return
     proc, conn = child
     child = None
-    try:
-        conn.send(None)
-    except OSError:
-        pass
-    proc.join(10)
+    if not kill:
+        try:
+            conn.send(None)
+        except OSError:
+            pass
+        proc.join(10)
     if proc.is_alive():
         proc.kill()
+    proc.join()
+    conn.close()
 
 
 def _reaper():
@@ -83,7 +91,7 @@ if IDLE_SECONDS > 0:
 app = FastAPI(title="Whisper STT", docs_url=None, redoc_url=None)
 
 
-def _run(path: str, lang: str | None, out: queue.Queue):
+def _run(path: str, lang: str | None, out: queue.Queue, gone: threading.Event):
     global last_used
     try:
         with busy:
@@ -91,9 +99,18 @@ def _run(path: str, lang: str | None, out: queue.Queue):
             _, conn = _child()
             try:
                 conn.send((path, lang))
-                while (line := conn.recv()) is not None:
+                while True:
+                    if gone.is_set():
+                        # The caller went away: stop the work rather than hold the lock until it ends.
+                        _stop_child(kill=True)
+                        log.info(f"transcription abandoned by the caller after {time.time() - t:.0f}s")
+                        break
+                    if not conn.poll(1):
+                        continue
+                    if (line := conn.recv()) is None:
+                        log.info(f"transcription finished in {time.time() - t:.0f}s")
+                        break
                     out.put(line)
-                log.info(f"transcription finished in {time.time() - t:.0f}s")
             except (EOFError, OSError):
                 # The model process died (out of memory?); the next request starts a new one.
                 _stop_child()
@@ -109,7 +126,7 @@ def _run(path: str, lang: str | None, out: queue.Queue):
 @app.get("/health")
 def health():
     # Ready while idle too: the model loads on demand, so a request is never refused for it being unloaded.
-    loaded = child is not None
+    loaded = child is not None and child[0].is_alive()
     return JSONResponse({"status": "ready", "detail": "model loaded" if loaded else "idle (model loads on the next request)", "model": MODEL, "loaded": loaded})
 
 
@@ -135,13 +152,17 @@ async def transcribe(request: Request, language: str | None = None):
         os.unlink(path)
         raise
 
-    # A thread owns the transcription (and the lock) and hands its lines over a queue: the response stream may be
-    # abandoned by a caller that went away, and must not keep holding the lock when it is.
+    # A thread owns the transcription (and the lock) and hands its lines over a queue. When the caller goes away the
+    # stream is cancelled, and `gone` tells the thread to stop the transcription and give the lock back.
     out: queue.Queue = queue.Queue()
-    threading.Thread(target=_run, args=(path, lang, out), daemon=True).start()
+    gone = threading.Event()
+    threading.Thread(target=_run, args=(path, lang, out, gone), daemon=True).start()
 
-    def lines():
-        while (line := out.get()) is not None:
-            yield line
+    async def lines():
+        try:
+            while (line := await asyncio.to_thread(out.get)) is not None:
+                yield line
+        finally:
+            gone.set()
 
     return StreamingResponse(lines(), media_type="application/x-ndjson")
