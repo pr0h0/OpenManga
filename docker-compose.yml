@@ -162,6 +162,8 @@ services:
       KOKORO_WORKERS: ${KOKORO_WORKERS:-4}
       OMP_NUM_THREADS: ${KOKORO_THREADS:-2}
       MKL_NUM_THREADS: ${KOKORO_THREADS:-2}
+      # The model processes stop after this long without a request and start again on the next one (0 = never stop).
+      KOKORO_IDLE_UNLOAD_SECONDS: ${KOKORO_IDLE_UNLOAD_SECONDS:-600}
     volumes:
       - kokoro-cache:/cache
     healthcheck:
@@ -169,7 +171,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 40
-      start_period: 120s
+      start_period: 30s
     networks: [internal]
     profiles: ["tts"]
 
@@ -184,6 +186,8 @@ services:
       WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
       # 0 = every core; an import runs one transcription at a time.
       WHISPER_THREADS: ${WHISPER_THREADS:-0}
+      # The model process stops after this long without a request and starts again on the next one (0 = never stop).
+      WHISPER_IDLE_UNLOAD_SECONDS: ${WHISPER_IDLE_UNLOAD_SECONDS:-300}
     volumes:
       - whisper-cache:/cache
     healthcheck:
@@ -191,7 +195,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 40
-      start_period: 180s
+      start_period: 30s
     networks: [internal]
     profiles: ["stt"]
 

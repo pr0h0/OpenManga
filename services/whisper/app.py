@@ -1,8 +1,14 @@
-"""Local speech recognition with word timings (faster-whisper on CPU), for matching recorded narration to its text."""
+"""Local speech recognition with word timings (faster-whisper on CPU), for matching recorded narration to its text.
+
+This process only serves HTTP. The model runs in one child process that starts on the first request and stops after
+WHISPER_IDLE_UNLOAD_SECONDS without one, so an idle service holds no model.
+"""
 
 import json
 import logging
+import multiprocessing
 import os
+import queue
 import tempfile
 import threading
 import time
@@ -10,41 +16,101 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+import engine
+
 MODEL = os.environ.get("WHISPER_MODEL", "large-v3-turbo")
 # 0 = every core. Measured on 8 cores: large-v3-turbo int8 transcribes at ~0.55x real time.
 THREADS = int(os.environ.get("WHISPER_THREADS", "0"))
 MAX_UPLOAD_BYTES = int(os.environ.get("WHISPER_MAX_UPLOAD_MB", "2048")) * 1024 * 1024
 
+# 0 keeps the model loaded once it is up.
+IDLE_SECONDS = int(os.environ.get("WHISPER_IDLE_UNLOAD_SECONDS", "300"))
+
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("whisper")
-state = {"status": "loading", "detail": "starting", "model": MODEL}
-model = None
 # A transcription uses every thread; two at once would each run at half speed, so requests take turns.
 busy = threading.Lock()
+child = None  # (process, connection) while the model process runs
+last_used = time.monotonic()
 
 
-def _load():
-    global model
+def _child():
+    """The model process, started if needed. Call with `busy` held."""
+    global child
+    if child is None or not child[0].is_alive():
+        # spawn, not fork: this process has threads, and a forked child would inherit their locks mid-flight.
+        ctx = multiprocessing.get_context("spawn")
+        conn, theirs = ctx.Pipe()
+        proc = ctx.Process(target=engine.serve, args=(theirs, MODEL, THREADS), daemon=True)
+        proc.start()
+        theirs.close()
+        child = (proc, conn)
+        log.info("model process started (the model loads on its first transcription)")
+    return child
+
+
+def _stop_child():
+    global child
+    if child is None:
+        return
+    proc, conn = child
+    child = None
     try:
-        from faster_whisper import WhisperModel
-
-        state["detail"] = "downloading/loading model (first start can take a few minutes)"
-        t = time.time()
-        model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=THREADS)
-        state.update(status="ready", detail="ok")
-        log.info(f"model {MODEL} ready in {time.time() - t:.1f}s")
-    except Exception as e:  # pragma: no cover - reported via /health
-        state.update(status="error", detail=str(e)[:500])
-        log.exception("model load failed")
+        conn.send(None)
+    except OSError:
+        pass
+    proc.join(10)
+    if proc.is_alive():
+        proc.kill()
 
 
-threading.Thread(target=_load, daemon=True).start()
+def _reaper():
+    while True:
+        time.sleep(15)
+        # Skip the round while a transcription runs; it refreshes last_used when it ends.
+        if child is None or not busy.acquire(blocking=False):
+            continue
+        try:
+            if child is not None and time.monotonic() - last_used >= IDLE_SECONDS:
+                _stop_child()
+                log.info(f"model process stopped after {IDLE_SECONDS}s idle")
+        finally:
+            busy.release()
+
+
+if IDLE_SECONDS > 0:
+    threading.Thread(target=_reaper, daemon=True).start()
 app = FastAPI(title="Whisper STT", docs_url=None, redoc_url=None)
+
+
+def _run(path: str, lang: str | None, out: queue.Queue):
+    global last_used
+    try:
+        with busy:
+            t = time.time()
+            _, conn = _child()
+            try:
+                conn.send((path, lang))
+                while (line := conn.recv()) is not None:
+                    out.put(line)
+                log.info(f"transcription finished in {time.time() - t:.0f}s")
+            except (EOFError, OSError):
+                # The model process died (out of memory?); the next request starts a new one.
+                _stop_child()
+                log.exception("model process failed")
+                out.put(json.dumps({"error": "the model process failed (see the whisper service log)"}) + "\n")
+            finally:
+                last_used = time.monotonic()
+    finally:
+        os.unlink(path)
+        out.put(None)
 
 
 @app.get("/health")
 def health():
-    return JSONResponse(state, status_code=200 if state["status"] == "ready" else 503)
+    # Ready while idle too: the model loads on demand, so a request is never refused for it being unloaded.
+    loaded = child is not None
+    return JSONResponse({"status": "ready", "detail": "model loaded" if loaded else "idle (model loads on the next request)", "model": MODEL, "loaded": loaded})
 
 
 @app.post("/transcribe")
@@ -54,13 +120,7 @@ async def transcribe(request: Request, language: str | None = None):
     stretch as it is transcribed: {"words": [[start, end, word], ...], "end": seconds}, after a first line
     {"duration", "language"} and before a last line {"done": true}; a line {"error"} ends it on failure.
     """
-    if state["status"] != "ready":
-        return JSONResponse({"error": f"Model not ready: {state['detail']}"}, status_code=503)
-    from faster_whisper.tokenizer import _LANGUAGE_CODES
-
     lang = (language or "").split("-")[0].lower() or None
-    if lang not in _LANGUAGE_CODES:
-        lang = None  # detect it
     fd, path = tempfile.mkstemp(dir="/tmp/uploads", suffix=".audio")
     size = 0
     try:
@@ -75,29 +135,13 @@ async def transcribe(request: Request, language: str | None = None):
         os.unlink(path)
         raise
 
+    # A thread owns the transcription (and the lock) and hands its lines over a queue: the response stream may be
+    # abandoned by a caller that went away, and must not keep holding the lock when it is.
+    out: queue.Queue = queue.Queue()
+    threading.Thread(target=_run, args=(path, lang, out), daemon=True).start()
+
     def lines():
-        try:
-            with busy:
-                t = time.time()
-                segments, info = model.transcribe(
-                    path,
-                    language=lang,
-                    word_timestamps=True,
-                    beam_size=1,
-                    # Long recordings: without this a misheard stretch can repeat itself for minutes.
-                    condition_on_previous_text=False,
-                )
-                yield json.dumps({"duration": info.duration, "language": info.language}) + "\n"
-                for s in segments:
-                    words = [[round(w.start, 3), round(w.end, 3), w.word] for w in (s.words or [])]
-                    yield json.dumps({"words": words, "end": round(s.end, 3)}, ensure_ascii=False) + "\n"
-                log.info(f"transcribed {info.duration:.0f}s in {time.time() - t:.0f}s ({info.language})")
-                yield json.dumps({"done": True}) + "\n"
-        except Exception as e:
-            log.exception("transcription failed")
-            # The detail stays in this service's log; the caller (and the user it shows the job to) gets the kind only.
-            yield json.dumps({"error": f"{type(e).__name__} (see the whisper service log)"}) + "\n"
-        finally:
-            os.unlink(path)
+        while (line := out.get()) is not None:
+            yield line
 
     return StreamingResponse(lines(), media_type="application/x-ndjson")

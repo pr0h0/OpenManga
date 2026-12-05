@@ -10,10 +10,10 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.11.0"
  && pip install -r requirements.txt \
  && python -m spacy download en_core_web_sm || true
 
-COPY app.py .
+COPY app.py engine.py ./
 RUN useradd -r -u 10001 -m kokoro && mkdir -p /cache && chown -R kokoro /cache /srv
 USER kokoro
 EXPOSE 8000
-# Each worker is its own process with its own model and lock, so N workers synthesize N segments at once.
+# One HTTP process; app.py runs KOKORO_WORKERS model processes on demand, so N segments synthesize at once.
 # Keep KOKORO_WORKERS x OMP_NUM_THREADS <= CPU cores (torch already multi-threads inside a request).
-CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port 8000 --workers ${KOKORO_WORKERS:-1}"]
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
