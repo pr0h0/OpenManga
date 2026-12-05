@@ -268,7 +268,7 @@ services:
     mem_limit: 6g
     image: openmanga-app:1
     restart: unless-stopped
-    command: ["bun", "apps/worker/src/main.ts"]
+    command: ["bun", "apps/worker/src/standby.ts"]
     # Let in-flight image requests (up to AI_IMAGE_TIMEOUT_MS) finish instead of being killed and paid for twice.
     stop_grace_period: 6m
     environment: *app-env
@@ -298,7 +298,7 @@ services:
   #   mem_limit: 6g
   #   image: openmanga-app:1
   #   restart: unless-stopped
-  #   command: ["bun", "apps/worker/src/main.ts"]
+  #   command: ["bun", "apps/worker/src/standby.ts"]
   #   stop_grace_period: 6m
   #   environment:
   #     <<: *app-env

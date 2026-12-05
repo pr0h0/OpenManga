@@ -99,6 +99,14 @@ BullMQ jobs default to 3 attempts with exponential backoff (5 s, jitter 0.5) und
 worker also re-publishes `queued` jobs whose Redis entry has disappeared, 15 s after start and every 5 minutes, so a
 Redis flush or restore never strands work, and touches `/tmp/worker-heartbeat` (inside its own container) every 30 s for its health check.
 
+The container's entry point is `apps/worker/src/standby.ts`, not `main.ts`. It is a small process (~20 MB) that
+checks every 2 s for work: a waiting, active or due job in a queue the worker takes, a pending outbox row, an
+unfinished job row, or a provider batch not yet ingested. The batch-poll tick on its own does not count. When there
+is work it runs `main.ts` as a child, and it stops that child (a normal SIGTERM shutdown) after
+`WORKER_IDLE_STOP_SECONDS` (default 300) with none. While the child is down, the standby writes the heartbeat and
+appears in Admin as `<host>-standby`. The first job after an idle stretch waits about 2 s for the worker to start.
+`WORKER_IDLE_STOP_SECONDS=0` runs `main.ts` all the time.
+
 ## Production runs
 
 A production run (`production_runs`, `apps/api/src/lib/production.ts`) drives the whole pipeline for a project —

@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./names": "./src/names.ts",
+    "./workers": "./src/workers.ts"
   },
   "dependencies": {
     "bullmq": "^5.58.0",

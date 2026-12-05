@@ -44,7 +44,7 @@ Measured resident memory of each container on a running instance under light loa
 | Container | Memory |
 | --- | --- |
 | api | 77 MiB |
-| worker | 83 MiB |
+| worker | 83 MiB working; ~20 MiB idle (standby, see `WORKER_IDLE_STOP_SECONDS`) |
 | postgres | 114 MiB |
 | nginx | 11 MiB |
 | redis | 12 MiB |
