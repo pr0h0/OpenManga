@@ -126,7 +126,8 @@ def _run(path: str, lang: str | None, out: queue.Queue, gone: threading.Event):
 @app.get("/health")
 def health():
     # Ready while idle too: the model loads on demand, so a request is never refused for it being unloaded.
-    loaded = child is not None and child[0].is_alive()
+    current = child  # one read: another thread may replace or clear it meanwhile
+    loaded = current is not None and current[0].is_alive()
     return JSONResponse({"status": "ready", "detail": "model loaded" if loaded else "idle (model loads on the next request)", "model": MODEL, "loaded": loaded})
 
 
