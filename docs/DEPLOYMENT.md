@@ -39,8 +39,8 @@ Profiles (set `COMPOSE_PROFILES` in `.env`):
 
 | Profile | Service | Notes |
 | --- | --- | --- |
-| `tts` | `kokoro` | Local narration voices. The `kokoro-cache` volume holds the model; the first start downloads it once. |
-| `stt` | `whisper` | Local speech recognition (faster-whisper, `WHISPER_MODEL`, default `large-v3-turbo`) for *Import recording* on the Narration page: a narration recorded elsewhere is cut into the segments it reads. The `whisper-cache` volume holds the model (~1.6 GB, downloaded on first start). About 0.55× real time on 8 CPU cores, so a 30-minute recording takes ~15 minutes. |
+| `tts` | `kokoro` | Local narration voices. The `kokoro-cache` volume holds the model (downloaded by the first narration); it loads on demand and unloads after `KOKORO_IDLE_UNLOAD_SECONDS` (default 600) idle. |
+| `stt` | `whisper` | Local speech recognition (faster-whisper, `WHISPER_MODEL`, default `large-v3-turbo`) for *Import recording* on the Narration page: a narration recorded elsewhere is cut into the segments it reads. The `whisper-cache` volume holds the model (~1.6 GB, downloaded by the first import); it loads per import and unloads after `WHISPER_IDLE_UNLOAD_SECONDS` (default 300) idle. About 0.55× real time on 8 CPU cores, so a 30-minute recording takes ~15 minutes. |
 | `mock` | `mock-ai` | HTTP mock of the OpenAI-compatible chat and images APIs, for zero-cost testing of the real provider code. |
 | `tunnel` | `cloudflared` | Public hostname without opening a port (see below). |
 
@@ -277,10 +277,11 @@ Losing every key that can decrypt a row makes that saved key unreadable and the 
 
 ## Throughput
 
-- **Kokoro TTS** runs `KOKORO_WORKERS` uvicorn processes (default 4), each with its own model, and
-  `OMP_NUM_THREADS=KOKORO_THREADS` (default 2). Keep workers × threads ≤ CPU cores and `TTS_WORKER_CONCURRENCY` equal
-  to `KOKORO_WORKERS` — more worker concurrency than Kokoro processes only queues at Kokoro. Changing these needs
-  `docker compose up -d kokoro worker` (rebuild the kokoro image once for the new CMD).
+- **Kokoro TTS** runs up to `KOKORO_WORKERS` model processes (default 4), each with its own model, and
+  `OMP_NUM_THREADS=KOKORO_THREADS` (default 2). They start on demand and stop after `KOKORO_IDLE_UNLOAD_SECONDS`
+  (default 600) idle. Keep workers × threads ≤ CPU cores and `TTS_WORKER_CONCURRENCY` equal to `KOKORO_WORKERS` —
+  more worker concurrency than Kokoro processes only queues at Kokoro. Changing these needs
+  `docker compose up -d kokoro worker`.
 - **Image and text work**: `IMAGE_WORKER_CONCURRENCY` (24) suits a provider allowing ~150 image requests per minute at
   ~15 s each; `IMAGE_EDIT_WORKER_CONCURRENCY` (6), `TEXT_WORKER_CONCURRENCY` (4) and `EXPORT_WORKER_CONCURRENCY` (1)
   are the rest. Per-provider request concurrency is capped separately by `AI_IMAGE_MAX_CONCURRENCY` and
