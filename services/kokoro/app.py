@@ -134,7 +134,8 @@ def synthesize(req: SynthesizeRequest):
         raise HTTPException(status_code=500, detail="synthesis error: the model process failed (see the kokoro log)") from e
     except Exception as e:
         log.exception("synthesis failed")
-        raise HTTPException(status_code=500, detail=f"synthesis error: {str(e)[:300]}") from e
+        # The detail reaches the user's job error; paths and library internals stay in the log.
+        raise HTTPException(status_code=500, detail=f"synthesis error: {type(e).__name__} (see the kokoro log)") from e
     finally:
         _release(broken)
     if out is None:
