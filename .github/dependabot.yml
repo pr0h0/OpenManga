@@ -17,3 +17,7 @@ updates:
       interval: weekly
     commit-message:
       prefix: "deps"
+    ignore:
+      # Only the kokoro image uses python. kokoro 0.9.4 requires Python <3.13; drop this once it supports newer ones.
+      - dependency-name: python
+        versions: [">=3.13"]
