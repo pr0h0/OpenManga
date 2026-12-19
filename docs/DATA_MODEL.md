@@ -254,7 +254,9 @@ range moves with its chapters; deleting a chapter leaves the range open on that 
   owner can read), queue, priority, status, batch, target type/id, attempts and `max_attempts`, failure code/reason, provider/model,
   provider request id, template name/version, compiled prompt, prompt/reference/options hashes, parameters (including
   the run's `ai` choice), input, result, timings, `cancel_requested_at`, and `retried_by_job_id` — set when a retry
-  created a replacement, so a poller can tell a handled failure apart.
+  created a replacement, so a poller can tell a handled failure apart. `estimated_cost_usd` (also on `audio_jobs`,
+  migration `0055`) is the allowance held against budgets while the job is queued, running or submitted; recorded
+  usage reduces what is still held, and final and paused states release it.
 - `generation_inputs` — the exact asset and variant ids sent, with `role` (`target`, `mask`, `character_ref`,
   `location_ref`, `prop_ref`, `style_ref`, `layout_guide`, `previous_panel`), order, label, sent dimensions and derivative metadata.
   `generation_outputs` — produced assets with an `activated` flag.

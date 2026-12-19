@@ -2,7 +2,14 @@ import { StructuredOutputError, type TextCallRecord } from "@openmanga/ai-text";
 import { and, asc, eq, generationJobs, generationOutputs, panels, projectMembers, projects, sql } from "@openmanga/db";
 import { ProviderError, policyCategories } from "@openmanga/domain";
 import { DelayedError, type Job, UnrecoverableError } from "@openmanga/queue";
-import { instanceBudget, instanceBudgetReason, projectBudget, recordError } from "@openmanga/services";
+import {
+  BudgetReservationError,
+  instanceBudget,
+  instanceBudgetReason,
+  projectBudget,
+  recordError,
+  renewGenerationBudget,
+} from "@openmanga/services";
 import type { WorkerDeps } from "../context.ts";
 import {
   answersBeforeFailure,
@@ -387,12 +394,13 @@ export async function runGenerationJob(
 }
 
 /**
- * The budget gate for batch work: a batch job pauses its whole batch instead of running once the server's monthly
- * ceiling is reached, or its project's budget is, unless the person who started it confirmed going over the
- * project's. Nobody confirms past the server's ceiling. Returns whether it paused.
+ * The budget gate before a provider call: a paid job pauses (with its whole batch, if it has one) instead of running
+ * once the server's monthly ceiling is reached, or its project's budget is, unless the person who started it
+ * confirmed going over the project's; otherwise it renews its reservation for this attempt. Nobody confirms past the
+ * server's ceiling. Returns whether it paused.
  */
 export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
-  if (!job.batchId) return false;
+  if (job.provider === "manual" || job.provider === "local") return false;
   const server = await instanceBudget(deps.db, deps.config.INSTANCE_BUDGET_USD_MONTHLY);
   let reason = server.exceeded ? instanceBudgetReason(server) : null;
   let budget: Record<string, unknown> = server;
@@ -403,15 +411,25 @@ export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
       reason = `project budget of $${project.limitUsd!.toFixed(2)} reached ($${project.spentUsd.toFixed(2)} spent)`;
     budget = project;
   }
-  if (!reason) return false;
+  if (!reason) {
+    // Each attempt holds its own allowance: a retry reserves the next call on top of what earlier attempts spent.
+    try {
+      await deps.db.transaction((tx) => renewGenerationBudget(tx, deps.config, job));
+      return false;
+    } catch (e) {
+      if (!(e instanceof BudgetReservationError)) throw e;
+      reason = e.message;
+      budget = { details: e.details };
+    }
+  }
   const [paused] = await deps.db
     .update(generationJobs)
     .set({ status: "paused", failureReason: `Paused: ${reason}` })
     .where(eq(generationJobs.id, job.id))
     .returning();
   await publishJob(deps, paused);
-  await deps.jobs.pauseBatch(job.batchId, reason);
-  deps.logger.warn("batch paused by budget", { batchId: job.batchId, jobId: job.id, ...budget });
+  if (job.batchId) await deps.jobs.pauseBatch(job.batchId, reason);
+  deps.logger.warn("job paused by budget", { batchId: job.batchId, jobId: job.id, ...budget });
   return true;
 }
 

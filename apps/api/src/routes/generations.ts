@@ -225,7 +225,7 @@ generationRoutes.post("/generations/:id/cancel", async (c) => {
 doc({
   method: "POST",
   path: "/api/generations/:id/retry",
-  summary: "Retry a failed/cancelled job as a new job",
+  summary: "Retry a failed, cancelled or budget-paused job as a new job",
   tag: "generations",
 });
 generationRoutes.post("/generations/:id/retry", async (c) => {
@@ -251,7 +251,7 @@ generationRoutes.post("/generations/:id/retry", async (c) => {
     throw conflict(
       job.retriedByJobId
         ? "This job was already retried; follow the replacement job instead."
-        : "Only failed or cancelled jobs can be retried",
+        : "Only failed, cancelled or paused jobs can be retried",
     );
   // As when it was first queued: only a draw moves its panel, and a comparison run never does. The worker resets a
   // panel only after those, so a retried check or clip marked it queued for good.

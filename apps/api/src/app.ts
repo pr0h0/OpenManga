@@ -1,3 +1,4 @@
+import { withBudgetAuthorization } from "@openmanga/services";
 import { Hono } from "hono";
 import type { AppEnv, Deps } from "./context.ts";
 import { trackActions } from "./lib/activity.ts";
@@ -63,6 +64,10 @@ import { youtubeAccountRoutes, youtubeRoutes } from "./routes/youtube.ts";
 export function mountApiRoutes(api: Hono<AppEnv>) {
   // Every caller of the routes (the browser, MCP tools, production runs) counts toward the user's local stats.
   api.use("*", trackActions);
+  // An owner's explicit "spend past the project budget" confirmation reaches every job this request creates.
+  api.use("*", (c, next) =>
+    withBudgetAuthorization(c.get("user")?.id ?? null, c.req.header("x-allow-over-budget") === "1", next),
+  );
   api.route("/auth", authRoutes);
   api.route("/dev", devMailRoutes);
   api.route("/admin", adminRoutes);

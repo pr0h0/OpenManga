@@ -2,6 +2,7 @@ import { trimSilenceWav } from "@openmanga/audio";
 import { and, audioAssets, audioJobs, desc, eq, narrationLines, narrationSegments, projects, sql } from "@openmanga/db";
 import { ProviderError, spokenText } from "@openmanga/domain";
 import { type Job, UnrecoverableError } from "@openmanga/queue";
+import { BudgetReservationError, renewAudioBudget } from "@openmanga/services";
 import type { WorkerDeps } from "../context.ts";
 import { userFacingError } from "../lib/runner.ts";
 
@@ -12,7 +13,7 @@ import { userFacingError } from "../lib/runner.ts";
 export async function processTts(deps: WorkerDeps, bullJob: Job) {
   const id = String(bullJob.data.audioJobId);
   const [job] = await deps.db.select().from(audioJobs).where(eq(audioJobs.id, id));
-  if (!job || job.status === "completed" || job.status === "cancelled") return;
+  if (!job || job.status === "completed" || job.status === "cancelled" || job.status === "paused") return;
   const publish = (status: string, failureReason?: string | null) =>
     deps.events.publish(job.projectId, {
       type: "audio.updated",
@@ -112,6 +113,18 @@ export async function processTts(deps: WorkerDeps, bullJob: Job) {
   }
 
   try {
+    await deps.db.transaction((tx) => renewAudioBudget(tx, deps.config, job));
+  } catch (e) {
+    if (!(e instanceof BudgetReservationError)) throw e;
+    await deps.db
+      .update(audioJobs)
+      .set({ status: "paused", failureCode: e.code, failureReason: e.message })
+      .where(eq(audioJobs.id, id));
+    await publish("paused", e.message);
+    return;
+  }
+
+  try {
     // The voice says the dictionary's spoken forms; the segment's text (shown, subtitled, lettered) keeps the written
     // ones. Its textSha256 is already the hash of this spoken text, so the cache above is keyed on what is said.
     const spoken = spokenText(seg.s.text, project?.settings.pronunciation);
@@ -147,6 +160,19 @@ export async function processTts(deps: WorkerDeps, bullJob: Job) {
     // The line can be rewritten while this segment is being voiced (a narration re-run replaces its segments), so the
     // segment is locked and re-read before its audio is attached. Gone: the audio belongs to nothing, so it is dropped.
     const saved = await deps.db.transaction(async (tx) => {
+      await deps.usage.record(
+        {
+          provider: r.provider,
+          model: r.modelVersion ?? "kokoro-82m",
+          operation: "tts",
+          projectId: job.projectId,
+          userId: job.userId,
+          latencyMs: 0,
+          characters: spoken.length,
+          metadata: { local: r.provider === "kokoro", durationMs: r.durationMs, audioJobId: id },
+        },
+        tx,
+      );
       const [current] = await tx
         .select({ sha: narrationSegments.textSha256 })
         .from(narrationSegments)
@@ -198,16 +224,6 @@ export async function processTts(deps: WorkerDeps, bullJob: Job) {
       await publish("failed", "Segment was deleted");
       return;
     }
-    await deps.usage.record({
-      provider: r.provider,
-      model: r.modelVersion ?? "kokoro-82m",
-      operation: "tts",
-      projectId: job.projectId,
-      userId: job.userId,
-      latencyMs: 0,
-      characters: spoken.length,
-      metadata: { local: r.provider === "kokoro", durationMs: r.durationMs },
-    });
     await publish("completed");
     return { assetId: asset.id, durationMs: r.durationMs };
   } catch (e) {

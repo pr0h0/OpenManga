@@ -107,6 +107,21 @@ is work it runs `main.ts` as a child, and it stops that child (a normal SIGTERM 
 appears in Admin as `<host>-standby`. The first job after an idle stretch waits about 2 s for the worker to start.
 `WORKER_IDLE_STOP_SECONDS=0` runs `main.ts` all the time.
 
+## Budget reservations
+
+`JobService` reserves a generation or cloud-voice job's estimated cost when its job and outbox are written
+(`packages/services/src/job-budget.ts`). When a project cap or the server ceiling applies, a transaction advisory
+lock serializes reservations across projects and API replicas; with no cap the estimate is only recorded.
+`projectBudget` and `instanceBudget` include unfinished jobs' remaining estimates, less usage already recorded for
+each job, in one SQL statement. Final, cancelled and paused jobs release their allowance; the worker renews it before
+every attempt (`pausedByBudget`). Costs use the configured rate snapshots and the planner's unit estimates, so the
+provider's bill can still differ. Paid models without a rate cannot run under a cap. Local, manual, mock and
+subscription adapters hold nothing.
+
+The browser's explicit project-budget confirmation (`x-allow-over-budget: 1`) is carried through an async request
+context to every job the request creates and verified against the project's owner or an administrator before it is
+stored. The server's monthly ceiling is always checked.
+
 ## Production runs
 
 A production run (`production_runs`, `apps/api/src/lib/production.ts`) drives the whole pipeline for a project —

@@ -51,7 +51,7 @@ export function buildWorkerDeps(config: AppConfig) {
     usage: new UsageService(db),
     events,
     queue,
-    jobs: new JobService(db, { queue, events }),
+    jobs: new JobService(db, { queue, events, config }),
     text,
     image,
     resolver: new ProviderResolver(config, credentials, logger, { text, image, tts }),

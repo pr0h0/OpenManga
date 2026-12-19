@@ -119,7 +119,7 @@ export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: stri
 export async function assertServerBudget(c: Context<AppEnv>, extraUsd = 0) {
   const deps = c.get("deps");
   const server = await instanceBudget(deps.db, deps.config.INSTANCE_BUDGET_USD_MONTHLY);
-  if (server.limitUsd !== null && server.spentUsd + extraUsd >= server.limitUsd)
+  if (server.limitUsd !== null && server.spentUsd + server.reservedUsd + extraUsd >= server.limitUsd)
     throw new ApiError(
       402,
       "instance_budget_exceeded",
@@ -172,7 +172,7 @@ export async function assertBudget(c: Context<AppEnv>, projectId: string, extraU
   await assertServerBudget(c, extraUsd);
   const b = await projectBudget(c.get("deps").db, projectId);
   if (b.limitUsd === null || (await overBudgetAllowed(c, projectId))) return b;
-  if (b.spentUsd + extraUsd >= b.limitUsd)
+  if (b.spentUsd + b.reservedUsd + extraUsd >= b.limitUsd)
     throw new ApiError(
       402,
       "budget_exceeded",
