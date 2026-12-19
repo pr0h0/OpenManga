@@ -38,6 +38,8 @@ export const QUEUE_FOR_KIND: Record<GenerationKind, QueueName> = {
   panel_clip: "video-generation",
   agent_step: "text-ai",
   expert_extract: "text-ai",
+  expert_reply: "text-ai",
+  expert_image: "image-generation",
   bible_extract: "text-ai",
   timeline_extract: "text-ai",
   lettering_translate: "text-ai",

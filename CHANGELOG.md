@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Expert chats:** replies and their images run as queue jobs (`expert_reply`, `expert_image`) instead of inside
+  the API process, so an API restart or deploy no longer interrupts a reply. An image retry keeps the text, and a
+  cancelled or superseded job can never attach its image to the reply. Ported from a community fork by Sean Wu.
 - **Budgets:** AI jobs reserve their estimated cost in the same transaction as their outbox row, so concurrent
   requests share the remaining project and server budget instead of each passing the check against the same spend.
   Reservations count settled usage once, are released on final states, and are renewed before each retry. With no

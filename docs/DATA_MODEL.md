@@ -154,7 +154,8 @@ slot).
   the layout sketch sent with its generation (`docs/IMAGE_REFERENCES.md`).
 - `experts` (a user's own experts), `expert_chats` (a chat, its own copy of the system prompt, an optional
   project) and `expert_messages` (role, text, status `done|pending|awaiting_input|failed`, attached and generated
-  image asset ids, options such as `generateImage` and the reply's `imagePrompt`); see `docs/AI_PIPELINE.md`.
+  image asset ids, options such as `generateImage`, the reply's `imagePrompt` and `jobId`, the queue job currently
+  writing it); see `docs/AI_PIPELINE.md`.
 - `panel_specs` — versioned `PanelSpec` documents, unique per `(panel, version_number)`, authored by AI or user. A
   user's spec may add `direction` (directing controls: camera height, lens feel, depth of field, shot purpose, focus
   subject, and per figure the side shown, facing, eye-line, depth and what they hold); it is not part of the
@@ -250,7 +251,7 @@ range moves with its chapters; deleting a chapter leaves the range open on that 
 - `generation_jobs` — `kind` (`story_analysis`, `story_rewrite`, `chapter_plan`, `page_prompts`, `narration_text`,
   `character_reference`, `location_reference`, `prop_reference`, `style_reference`, `panel_generation`, `panel_edit`,
   `panel_check`, `cover`, `coverage_sheet`, `duplicate_scan`, `thumbnail`, `youtube_package`, `image_describe`, `narration_lint`, `narration_fix`, `audio_check`, `narration_import`, `story_coverage`, `image_batch_submit`, `text_batch_submit`,
-  `expert_extract`, `bible_extract`, `timeline_extract`, `lettering_translate`, `continuity_check`, `narration_retime`, `social_copy`), its project (null only for an `expert_extract` from a chat about no project, which only its
+  `expert_extract`, `expert_reply`, `expert_image`, `bible_extract`, `timeline_extract`, `lettering_translate`, `continuity_check`, `narration_retime`, `social_copy`), its project (null only for an expert job from a chat about no project, which only its
   owner can read), queue, priority, status, batch, target type/id, attempts and `max_attempts`, failure code/reason, provider/model,
   provider request id, template name/version, compiled prompt, prompt/reference/options hashes, parameters (including
   the run's `ai` choice), input, result, timings, `cancel_requested_at`, and `retried_by_job_id` — set when a retry

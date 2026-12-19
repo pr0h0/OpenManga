@@ -135,13 +135,14 @@ overlay text written after it stay in the reply. It is drawn at the chosen aspec
 images attached to the question, then the approved references of project characters and places the prompt names,
 then the project's style reference (at most 6), and with the project's art direction appended.
 
-Replies run in the API process after the request returns (`runExpertReply`), since a reasoning model can take longer
-than a proxy holds a request open; the page polls the chat for status. The text itself streams: providers that stream
+Replies run as queue jobs after the request returns (`expert_reply` on `text-ai`, `runExpertReply` in
+`packages/services/src/experts.ts`), since a reasoning model can take longer than a proxy holds a request open; the
+page polls the chat for status. An asked-for image is a second job (`expert_image`), so retrying it keeps the text. The text itself streams: providers that stream
 (Anthropic, the OpenAI-style providers, and DeepSeek when a caller asks, via `TextRequest.onText`) pass the answer on
 as it arrives; it is published on the chat's Redis channel at most every 100 ms and read by the page from
 `GET /api/expert-chats/:id/stream` (server-sent events, at most 4 open per user), and saved every 2 s so a page that
-opens mid-reply sees it too. A provider that does not stream shows the whole reply when it is done. A reply still pending after 20 minutes was cut off by a
-restart and is shown as failed, to retry. With *Paste it yourself* the reply waits with the whole conversation ready
+opens mid-reply sees it too. A provider that does not stream shows the whole reply when it is done. A reply whose job failed or was cancelled is shown as failed, to
+retry (a failed image keeps the text and shows the image error). With *Paste it yourself* the reply waits with the whole conversation ready
 to copy, and the pasted answer (plus any image uploaded with it) completes it. Usage is recorded as `expert_chat` and
 `expert_image`, against the chat's project, or against no project, which the user's own usage page includes.
 Images attached to or drawn in a chat are `source_image` assets owned by the user, in the chat's project when it has

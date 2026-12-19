@@ -48,6 +48,8 @@ export const expertChats = pgTable(
 
 export type ExpertMessageStatus = "done" | "pending" | "awaiting_input" | "failed";
 export type ExpertMessageOptions = {
+  /** The current queued reply or image job; late results from an earlier retry cannot overwrite it. */
+  jobId?: string;
   /** Asked for an image with the reply. */
   generateImage?: boolean;
   aspectRatio?: number;
