@@ -24,6 +24,7 @@ import { MembersDialog } from "./MembersDialog.tsx";
 import { ProductionRunCard } from "./ProductionRun.tsx";
 import { useProject, useProjectId } from "./ProjectLayout.tsx";
 import { ShareDialog } from "./ShareDialog.tsx";
+import { SnapshotsButton } from "./Snapshots.tsx";
 
 export function OverviewPage() {
   const projectId = useProjectId();
@@ -100,6 +101,7 @@ export function OverviewPage() {
             <button type="button" className="btn-secondary" onClick={() => setMembersOpen(true)}>
               <Users className="size-4" /> Members
             </button>
+            <SnapshotsButton projectId={projectId} />
             {(data.role === "owner" || data.role === "admin") && (
               <button type="button" className="btn-secondary" onClick={() => setShareOpen(true)}>
                 <Share2 className="size-4" /> Share

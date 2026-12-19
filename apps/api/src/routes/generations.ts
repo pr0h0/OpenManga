@@ -30,7 +30,7 @@ import {
 } from "@openmanga/domain";
 import { youtubePackageV2 } from "@openmanga/prompts";
 import { ANSWER_FIELD_DOCS, ProjectSettings, renderInterface, schemaFromPrompt } from "@openmanga/schemas";
-import { generationPreflight, projectBudget, recordAudit, renderThumbnail } from "@openmanga/services";
+import { generationPreflight, projectBudget, recordAudit, renderThumbnail, snapshotPanels } from "@openmanga/services";
 import { mockTextCompletion } from "@openmanga/testing";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -526,6 +526,7 @@ generationRoutes.post("/projects/:projectId/generations/bulk", async (c) => {
   if (!ids.length) return c.json({ batchId: null, jobs: [], ...estimate });
   const priority = scope.panelIds ? PRIORITY.single : scope.pageId ? PRIORITY.page : PRIORITY.chapter;
   const batchId = crypto.randomUUID();
+  await deps.db.transaction((tx) => snapshotPanels(tx, p.id, ids, batchId, user(c).id));
   const jobs = [];
   const failures: { panelId: string; error: string }[] = [];
   for (const id of ids) {

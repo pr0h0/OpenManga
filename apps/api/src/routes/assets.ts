@@ -332,9 +332,10 @@ assetRoutes.delete("/assets/:id", requireUser, async (c) => {
     .limit(1);
   if (ref) throw conflict("Asset is a locked reference");
   if (await usedByOtherProjects(deps.db, a)) throw conflict(SHARED);
+  if (!(await deps.assets.hardDelete(a)))
+    throw conflict("This asset is protected by a production snapshot. Delete that snapshot first.");
   await deps.db.update(panels).set({ activeArtworkAssetId: null }).where(eq(panels.activeArtworkAssetId, id));
   await deps.db.update(projects).set({ coverAssetId: null }).where(eq(projects.coverAssetId, id));
-  await deps.assets.hardDelete(a);
   await recordAudit(deps.db, {
     userId: user(c).id,
     projectId: a.projectId,

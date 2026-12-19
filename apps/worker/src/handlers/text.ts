@@ -678,7 +678,10 @@ export async function chapterPlan(deps: WorkerDeps, job: ProjectJob) {
   const plan = job.parameters.batchMode
     ? (await structured(deps, job, messages, ChapterPlan, "ChapterPlan", 64_000)).data
     : await planByScene(deps, job, { format, templates, data, chapterText: chapter.sourceExcerpt || chapter.summary });
-  const applied = await applyChapterPlan(deps.db, chapterId, plan, { replace: Boolean(job.input.replace) });
+  const applied = await applyChapterPlan(deps.db, chapterId, plan, {
+    replace: Boolean(job.input.replace),
+    userId: job.userId,
+  });
   await deps.events.publish(job.projectId, { type: "chapter.updated", chapterId });
   // Planning the same script twice can return very different densities, so report what this plan achieved
   // against its source: a caller re-planning a chapter can compare runs instead of eyeballing the result.

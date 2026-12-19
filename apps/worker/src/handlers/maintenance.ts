@@ -174,6 +174,8 @@ export async function runMaintenance(deps: WorkerDeps) {
         lt(assets.deletedAt, new Date(now.getTime() - 30 * 86400_000)),
         sql`${assets.status} <> 'locked'`,
         sql`not exists (select 1 from panels p where p.active_artwork_asset_id = ${assets.id})`,
+        // Kept for a snapshot until it is removed; listing them here would fill every batch with files it skips.
+        sql`not exists (select 1 from snapshot_assets s where s.asset_id = ${assets.id})`,
       ),
     )
     .limit(500);

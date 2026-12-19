@@ -19,6 +19,7 @@ import { planningTemplates } from "@openmanga/prompts";
 import { asPatch } from "@openmanga/schemas";
 import {
   chapterTrace,
+  hasApprovedContent,
   recordAudit,
   recordNarrationFingerprint,
   recordPlanFingerprint,
@@ -409,6 +410,10 @@ chapterRoutes.post("/chapters/:id/plan", async (c) => {
     throw conflict(
       "Chapter already has pages. Pass replace=true to regenerate the plan (existing pages will be replaced).",
     );
+  // Refused here too, before the paid plan call; applying the plan checks again, since content can be approved
+  // while the plan runs.
+  if ((existing?.n ?? 0) > 0 && (await hasApprovedContent(deps.db, id)))
+    throw conflict("Approved or locked chapter content cannot be replaced");
   await assertBudget(c, p.id);
   const run = await textRun(c, input.ai);
   assertBatchable(c, input.batch, run.provider);

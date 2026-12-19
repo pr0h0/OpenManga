@@ -1087,10 +1087,14 @@ async function deleteNarrationAudio(
         .where(inArray(assets.id, [...assetIds]))
     : [];
   let bytes = 0;
+  let files = 0;
+  let protectedFiles = 0;
   for (const a of rows) {
     if (a.projectId !== projectId || a.type !== "audio") continue;
-    await deps.assets.hardDelete(a);
-    bytes += a.byteSize;
+    if (await deps.assets.hardDelete(a)) {
+      files++;
+      bytes += a.byteSize;
+    } else protectedFiles++;
   }
   await recordAudit(deps.db, {
     userId: user(c).id,
@@ -1098,10 +1102,10 @@ async function deleteNarrationAudio(
     action: "narration.audio_delete",
     targetType: scope.chapterId ? "chapter" : "project",
     targetId: scope.chapterId ?? projectId,
-    metadata: { files: rows.length, bytes, language: scope.language ?? null },
+    metadata: { files, protectedFiles, bytes, language: scope.language ?? null },
     requestId: c.get("requestId"),
   });
-  return { files: rows.length, bytes, segments: segIds.length };
+  return { files, protectedFiles, bytes, segments: segIds.length };
 }
 
 const AudioScope = z.object({ language: z.string().trim().min(2).max(16).optional() });

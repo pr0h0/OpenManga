@@ -1484,15 +1484,21 @@ describe("full production flow (mock AI)", () => {
     // A chapter's audio: gone for that chapter's segments, the text kept.
     const audioBefore = [...(await files("audio"))];
     expect(audioBefore.length).toBeGreaterThan(0);
-    const ch = await alice.del<{ files: number; segments: number }>(`/api/chapters/${chapterId}/narration/audio`);
-    expect(ch.files).toBeGreaterThan(0);
+    const ch = await alice.del<{ files: number; protectedFiles: number; segments: number }>(
+      `/api/chapters/${chapterId}/narration/audio`,
+    );
+    expect(ch.files + ch.protectedFiles).toBeGreaterThan(0);
     const narration = await alice.get<{ lines: { text: string; segments: { activeAudioAssetId: string | null }[] }[] }>(
       `/api/chapters/${chapterId}/narration`,
     );
     expect(narration.lines.length).toBeGreaterThan(0);
     expect(narration.lines.flatMap((l) => l.segments).every((sg) => sg.activeAudioAssetId === null)).toBe(true);
 
-    // The whole project: no audio file left anywhere.
+    // The whole project: snapshots keep historical takes until the owner removes their snapshots.
+    const cleared = await alice.del<{ protectedFiles: number }>(`/api/projects/${projectId}/narration/audio`);
+    expect((await files("audio")).length).toBe(cleared.protectedFiles);
+    const saved = await alice.get<{ groups: { id: string }[] }>(`/api/projects/${projectId}/snapshots`);
+    for (const group of saved.groups) await alice.del(`/api/projects/${projectId}/snapshots/${group.id}`);
     await alice.del(`/api/projects/${projectId}/narration/audio`);
     expect((await files("audio")).length).toBe(0);
     expect(await onDisk(audioBefore)).toBe(0);

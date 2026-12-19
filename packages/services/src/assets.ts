@@ -1,5 +1,5 @@
 import type { AppConfig } from "@openmanga/config";
-import { and, assets, assetVariants, type Database, type DbOrTx, desc, eq } from "@openmanga/db";
+import { and, assets, assetVariants, type Database, type DbOrTx, desc, eq, snapshotAssets } from "@openmanga/db";
 import {
   createPromptReference,
   createThumbnail,
@@ -209,8 +209,20 @@ export class AssetService {
   /** Hard delete: removes file, variants and row. Callers must check it is not referenced as active content. */
   async hardDelete(asset: AssetRecord) {
     const vars = await this.db.select().from(assetVariants).where(eq(assetVariants.assetId, asset.id));
-    await this.db.delete(assets).where(eq(assets.id, asset.id));
+    const deleted = await this.db.transaction(async (tx) => {
+      await tx.select({ id: assets.id }).from(assets).where(eq(assets.id, asset.id)).for("update");
+      const [saved] = await tx
+        .select({ id: snapshotAssets.snapshotId })
+        .from(snapshotAssets)
+        .where(eq(snapshotAssets.assetId, asset.id))
+        .limit(1);
+      if (saved) return false;
+      await tx.delete(assets).where(eq(assets.id, asset.id));
+      return true;
+    });
+    if (!deleted) return false;
     for (const v of vars) await this.storage.delete(v.storageKey).catch(() => {});
     await this.storage.delete(asset.storageKey).catch(() => {});
+    return true;
   }
 }

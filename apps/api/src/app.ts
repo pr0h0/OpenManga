@@ -46,6 +46,7 @@ import { referenceRoutes } from "./routes/references.ts";
 import { repurposeRoutes } from "./routes/repurpose.ts";
 import { seriesRoutes } from "./routes/series.ts";
 import { publicShareRoutes, shareRoutes } from "./routes/shares.ts";
+import { snapshotRoutes } from "./routes/snapshots.ts";
 import { storyRoutes } from "./routes/stories.ts";
 import { healthRoutes, miscRoutes } from "./routes/system.ts";
 import { timelineRoutes } from "./routes/timeline.ts";
@@ -76,6 +77,7 @@ export function mountApiRoutes(api: Hono<AppEnv>) {
   // Domain routers that own several top-level prefixes.
   for (const r of [
     storyRoutes,
+    snapshotRoutes,
     characterRoutes,
     worldRoutes,
     referenceRoutes,

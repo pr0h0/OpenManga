@@ -58,6 +58,7 @@ import {
   stripPageHeight,
 } from "@openmanga/schemas";
 import { outfitNamedIn, outfitTimeline } from "./outfits.ts";
+import { createChapterSnapshot, hasApprovedContent, SnapshotError } from "./snapshots.ts";
 import { recordNarrationFingerprint, recordPlanFingerprint } from "./staleness.ts";
 import { traceChapter } from "./trace.ts";
 
@@ -490,18 +491,42 @@ export async function letterPanel(
   return { dialogueIds, sfxIds };
 }
 
-export async function applyChapterPlan(db: Database, chapterId: string, plan: ChapterPlan, opts: { replace: boolean }) {
+export async function applyChapterPlan(
+  db: Database,
+  chapterId: string,
+  plan: ChapterPlan,
+  opts: { replace: boolean; userId?: string | null },
+) {
   return db.transaction(async (tx) => {
-    const [chapter] = await tx.select().from(chapters).where(eq(chapters.id, chapterId));
+    const [chapter] = await tx.select().from(chapters).where(eq(chapters.id, chapterId)).for("update");
     if (!chapter) throw new Error("Chapter not found");
     const [project] = await tx.select().from(projects).where(eq(projects.id, chapter.projectId));
     if (!project) throw new Error("Project not found");
-    const existingPages = await tx.select({ id: pages.id }).from(pages).where(eq(pages.chapterId, chapterId));
+    const existingPages = await tx
+      .select({ id: pages.id })
+      .from(pages)
+      .where(eq(pages.chapterId, chapterId))
+      .orderBy(pages.id)
+      .for("update");
     if (existingPages.length && !opts.replace) {
       await tx.update(chapters).set({ lastPlan: plan }).where(eq(chapters.id, chapterId));
       return { applied: false, pages: 0, panels: 0 };
     }
     if (existingPages.length) {
+      await tx
+        .select({ id: panels.id })
+        .from(panels)
+        .innerJoin(pages, eq(pages.id, panels.pageId))
+        .where(eq(pages.chapterId, chapterId))
+        .orderBy(panels.id)
+        .for("update");
+      if (chapter.planStatus === "locked" || (await hasApprovedContent(tx, chapterId)))
+        throw new SnapshotError(409, "Approved or locked chapter content cannot be replaced");
+      await createChapterSnapshot(tx, chapterId, {
+        reason: "before_replan",
+        label: "Before re-planning chapter",
+        userId: opts.userId,
+      });
       await tx.delete(narrationLines).where(
         and(
           eq(narrationLines.chapterId, chapterId),

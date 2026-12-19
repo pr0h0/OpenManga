@@ -9,8 +9,8 @@ Grouped by area, roughly most useful first within each.
 
 ### Production you can trust
 
-- **Snapshots and undo** for risky project-wide actions such as re-planning a chapter or a bulk regeneration.
-- **Fork a chapter.** Keep a chapter's current production as one version and re-plan a copy, once snapshots exist.
+- **Fork a chapter.** Keep a chapter's current production as one version and re-plan a copy. Snapshots before
+  re-planning and bulk regeneration already exist.
 
 ### Canon and continuity
 
