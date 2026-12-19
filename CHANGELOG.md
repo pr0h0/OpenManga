@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-20
+
+Production snapshots, atomic budget reservations and queued expert replies, ported from a community fork by Sean Wu.
+Two migrations, `0055_job_cost_estimates` and `0056_production_snapshots`, run on start. Under a budget cap, a paid
+model with no configured rate is now refused: check Admin → Rates before upgrading if you use caps. The kokoro
+image moves to Python 3.12. Pull the new images and run `docker compose up -d`.
+
 ### Added
 
 - **Production snapshots:** re-planning a chapter and bulk panel generation save the chapter's production first
@@ -24,11 +31,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   requirements install now fails the kokoro build instead of producing an image without its packages. Ported from a
   community fork by Sean Wu.
 
+### Changed
+
+- **Kokoro:** the image is built on Python 3.12 (was 3.11). Narration output is unchanged.
+
 ### Fixed
 
 - **Expert chats:** replies and their images run as queue jobs (`expert_reply`, `expert_image`) instead of inside
   the API process, so an API restart or deploy no longer interrupts a reply. *Retry image* draws only a failed
-  image and keeps the text; a cancelled or superseded job can never attach its image to the reply. Ported from a community fork by Sean Wu.
+  image and keeps the text; a cancelled or superseded job can never attach its image to the reply. Ported from a
+  community fork by Sean Wu.
 - **Budgets:** AI jobs reserve their estimated cost in the same transaction as their outbox row, so concurrent
   requests share the remaining project and server budget instead of each passing the check against the same spend.
   Reservations count settled usage once, are released on final states, and are renewed before each retry. With no
