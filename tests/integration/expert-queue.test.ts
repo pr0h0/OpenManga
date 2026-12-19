@@ -250,3 +250,57 @@ test("another project member sees spending but cannot read private expert job in
     expect(job.input).toBeUndefined();
   }
 });
+
+test("an image that could not be queued keeps the text, hides internal errors, and is retried alone", async () => {
+  const original = h.workerDeps.resolver.image.bind(h.workerDeps.resolver);
+  h.workerDeps.resolver.image = async () => {
+    throw new Error('relation "secret_internal_table" does not exist');
+  };
+  let id = "";
+  let first: Message;
+  try {
+    id = await chat();
+    await send(id, { text: "Draw the castle", generateImage: true });
+    first = await settled(client, id);
+  } finally {
+    h.workerDeps.resolver.image = original;
+  }
+  const failed = first as Message & { options: { imageError?: string } };
+  expect(failed.status).toBe("done");
+  expect(failed.content).toContain("Draw the castle");
+  expect(failed.options.imageError).toBe("The image could not be queued. Retry it.");
+  // The job panel's generic retry would make a job the message refuses; the chat retries it instead.
+  await client.post(`/api/generations/${failed.options.jobId}/retry`, {}, 409);
+  await client.post(`/api/expert-chats/${id}/retry`, { imageOnly: true }, 202);
+  const drawn = await settled(client, id);
+  expect(drawn.images).toHaveLength(1);
+  expect(drawn.content).toBe(failed.content);
+  const jobs = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.targetId, failed.id));
+  expect(jobs.filter((j) => j.kind === "expert_reply")).toHaveLength(1);
+  expect(jobs.filter((j) => j.kind === "expert_image")).toHaveLength(1);
+  // A reply that has its image cannot draw it "again" this way.
+  await client.post(`/api/expert-chats/${id}/retry`, { imageOnly: true }, 400);
+});
+
+test("the owner's over-budget confirmation is carried from the reply job to its image job", async () => {
+  const { project } = await client.post<{ project: { id: string } }>("/api/projects", { title: "Over budget" }, 201);
+  const id = (
+    await client.post<{ chat: { id: string } }>(
+      "/api/expert-chats",
+      { expert: "title-doctor", projectId: project.id },
+      201,
+    )
+  ).chat.id;
+  const res = await client.raw(
+    "POST",
+    `/api/expert-chats/${id}/messages`,
+    { text: "Draw the cover", generateImage: true },
+    { "x-allow-over-budget": "1" },
+  );
+  expect(res.status).toBe(202);
+  const { reply } = (await res.json()) as { reply: Message };
+  await settled(client, id);
+  const jobs = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.targetId, reply.id));
+  expect(jobs.find((j) => j.kind === "expert_reply")!.parameters.allowOverBudget).toBe(true);
+  expect(jobs.find((j) => j.kind === "expert_image")!.parameters.allowOverBudget).toBe(true);
+});

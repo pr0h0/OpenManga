@@ -1,6 +1,6 @@
 import { type ChatImage, type ChatMessage, formatPrompt } from "@openmanga/ai-text";
 import type { AppConfig } from "@openmanga/config";
-import type { Database } from "@openmanga/db";
+import type { Database, DbOrTx } from "@openmanga/db";
 import {
   and,
   asc,
@@ -22,10 +22,12 @@ import {
   props,
   sql,
 } from "@openmanga/db";
+import { ProviderError } from "@openmanga/domain";
 import type { Logger } from "@openmanga/logger";
 import { expertChatV2 as expertChat, splitImagePrompt, styleSection } from "@openmanga/prompts";
 import type { EventBus } from "@openmanga/queue";
 import type { AssetService } from "./assets.ts";
+import { BudgetReservationError } from "./job-budget.ts";
 import type { JobService } from "./jobs.ts";
 import { GenerationPlanner } from "./planner.ts";
 import type { AiChoice, ProviderResolver } from "./providers.ts";
@@ -186,7 +188,49 @@ export type ReplyRun = {
   ai: AiChoice | { manual: true } | null;
   imageAi: AiChoice | null;
   jobId?: string;
+  /** The owner confirmed going over the project budget when asking: the image job keeps that confirmation. */
+  allowOverBudget?: boolean;
 };
+
+/**
+ * Queues a reply's image as its own job. Used when a reply is written and when only its image is retried, so a new
+ * picture never buys the text again.
+ */
+export async function queueReplyImage(
+  deps: Pick<ExpertDeps, "jobs" | "resolver">,
+  tx: DbOrTx,
+  r: {
+    chat: { id: string; projectId: string | null };
+    messageId: string;
+    userId: string;
+    imageAi: AiChoice | null;
+    prompt: string;
+    aspectRatio: number;
+    allowOverBudget?: boolean;
+  },
+) {
+  const provider = await deps.resolver.image(r.imageAi ?? { credentialId: null }, r.userId);
+  return deps.jobs.createGenerationJob(tx, {
+    projectId: r.chat.projectId,
+    userId: r.userId,
+    kind: "expert_image",
+    priority: 1,
+    targetType: "expert_message",
+    targetId: r.messageId,
+    provider: provider.provider,
+    model: provider.model,
+    compiledPrompt: r.prompt,
+    parameters: { ai: r.imageAi, ...(r.allowOverBudget ? { allowOverBudget: true } : {}) },
+    input: { chatId: r.chat.id, messageId: r.messageId, prompt: r.prompt, aspectRatio: r.aspectRatio },
+  });
+}
+
+/** What the chat may show about an image that could not be queued: never a database or driver error's text. */
+export function imageQueueError(e: unknown) {
+  if (e instanceof BudgetReservationError) return e.message;
+  if (e instanceof ProviderError) return e.userMessage;
+  return "The image could not be queued. Retry it.";
+}
 
 /** The prompt for the reply in `messageId`: the chat's frame, then every earlier message, with recent images. */
 async function buildConversation(deps: ExpertDeps, run: ReplyRun) {
@@ -290,7 +334,7 @@ export async function runExpertReply(deps: ExpertDeps, run: ReplyRun) {
  */
 export async function finishReply(
   deps: ExpertDeps,
-  run: Pick<ReplyRun, "chatId" | "messageId" | "userId" | "imageAi" | "jobId">,
+  run: Pick<ReplyRun, "chatId" | "messageId" | "userId" | "imageAi" | "jobId" | "allowOverBudget">,
   text: string,
   by: { provider: string; model: string; images?: string[] },
 ) {
@@ -316,26 +360,17 @@ export async function finishReply(
       }
       let jobId = current.options.jobId;
       if (draw) {
-        const provider = await deps.resolver.image(run.imageAi ?? { credentialId: null }, run.userId);
         const [chat] = await tx.select().from(expertChats).where(eq(expertChats.id, run.chatId));
         if (!chat || chat.userId !== run.userId) throw new Error("Chat no longer exists");
-        const job = await deps.jobs.createGenerationJob(tx, {
-          projectId: chat.projectId,
+        const job = await queueReplyImage(deps, tx, {
+          chat,
+          messageId: reply.id,
           userId: run.userId,
-          kind: "expert_image",
-          priority: 1,
-          targetType: "expert_message",
-          targetId: reply.id,
-          provider: provider.provider,
-          model: provider.model,
-          compiledPrompt: imagePrompt ?? body.slice(0, 1500),
-          parameters: { ai: run.imageAi },
-          input: {
-            chatId: chat.id,
-            messageId: reply.id,
-            prompt: imagePrompt ?? body.slice(0, 1500),
-            aspectRatio: reply.options.aspectRatio ?? 1,
-          },
+          imageAi: run.imageAi,
+          // A reply that forgot its image line still gets a picture: of what it said.
+          prompt: imagePrompt ?? body.slice(0, 1500),
+          aspectRatio: reply.options.aspectRatio ?? 1,
+          allowOverBudget: run.allowOverBudget,
         });
         jobId = job.id;
       }
@@ -361,7 +396,11 @@ export async function finishReply(
   } catch (e) {
     // The text is already paid for; a refused image must preserve it and explain the missing picture.
     if (!wantsImage) throw e;
-    return save(false, e instanceof Error ? e.message : String(e));
+    deps.logger.warn("expert reply image not queued", {
+      messageId: reply.id,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    return save(false, imageQueueError(e));
   }
 }
 

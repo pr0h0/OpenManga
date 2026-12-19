@@ -24,7 +24,7 @@ import {
   type StoryOutline,
   type YoutubePackage,
 } from "@openmanga/schemas";
-import type { AiChoice } from "@openmanga/services";
+import { type AiChoice, queueReplyImage } from "@openmanga/services";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -489,10 +489,10 @@ expertRoutes.get("/expert-chats/:id/stream", async (c) => {
   });
 });
 
-const Retry = Send.pick({ ai: true, imageAi: true, generateImage: true, aspectRatio: true }).partial({
-  generateImage: true,
-  aspectRatio: true,
-});
+const Retry = Send.pick({ ai: true, imageAi: true, generateImage: true, aspectRatio: true })
+  .partial({ generateImage: true, aspectRatio: true })
+  /** Draw only the image a reply failed to get, keeping its text (no text provider is called). */
+  .extend({ imageOnly: z.boolean().default(false) });
 doc({
   method: "POST",
   path: "/api/expert-chats/:id/retry",
@@ -513,6 +513,7 @@ expertRoutes.post("/expert-chats/:id/retry", async (c) => {
     .limit(1);
   if (last?.role !== "assistant") throw badRequest("There is no reply to write again");
   if (last.status === "pending") throw conflict("The expert is still answering");
+  if (input.imageOnly) return retryImage(c, chat, last, input);
   const generateImage = input.generateImage ?? Boolean(last.options.generateImage);
   const choices = await replyChoices(c, input, generateImage);
   await assertChatRoom(c, chat, spends(choices, generateImage));
@@ -542,6 +543,45 @@ expertRoutes.post("/expert-chats/:id/retry", async (c) => {
   deps.jobs.kick();
   return c.json({ reply }, 202);
 });
+
+/** A new image job for a finished reply whose image failed; the text, already paid for, stays as it is. */
+async function retryImage(
+  c: Parameters<typeof user>[0],
+  chat: typeof expertChats.$inferSelect,
+  last: typeof expertMessages.$inferSelect,
+  input: z.infer<typeof Retry>,
+) {
+  if (last.status !== "done" || !last.content || last.images.length || !last.options.imageError)
+    throw badRequest("Only a reply whose image failed can draw it again");
+  await checkImageChoice(c, input.imageAi);
+  await assertChatRoom(c, chat, true);
+  const deps = c.get("deps");
+  const imageAi = choiceOf(input.imageAi);
+  const allowOverBudget = chat.projectId ? await overBudgetAllowed(c, chat.projectId) : false;
+  const reply = await deps.db.transaction(async (tx) => {
+    await tx.select({ id: expertChats.id }).from(expertChats).where(eq(expertChats.id, chat.id)).for("update");
+    const [current] = await tx.select().from(expertMessages).where(eq(expertMessages.id, last.id)).for("update");
+    if (current?.status !== "done" || !current.options.imageError) throw conflict("The reply changed; reload the chat");
+    const job = await queueReplyImage(deps, tx, {
+      chat,
+      messageId: current.id,
+      userId: user(c).id,
+      imageAi,
+      prompt: current.options.imagePrompt ?? current.content.slice(0, 1500),
+      aspectRatio: input.aspectRatio ?? current.options.aspectRatio ?? 1,
+      allowOverBudget,
+    });
+    const { imageError: _gone, ...options } = current.options;
+    const [saved] = await tx
+      .update(expertMessages)
+      .set({ status: "pending", options: { ...options, jobId: job.id } })
+      .where(eq(expertMessages.id, current.id))
+      .returning();
+    return saved!;
+  });
+  deps.jobs.kick();
+  return c.json({ reply }, 202);
+}
 
 export const Answer = z
   .object({

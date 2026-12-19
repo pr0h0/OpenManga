@@ -11,6 +11,7 @@ export async function expertReply(deps: WorkerDeps, job: GenerationJob) {
     jobId: job.id,
     ai: job.parameters.ai as AiChoice | { manual: true } | null,
     imageAi: (job.kind === "expert_image" ? job.parameters.ai : job.parameters.imageAi) as AiChoice | null,
+    allowOverBudget: job.parameters.allowOverBudget === true,
   };
   const saved =
     job.kind === "expert_image"
