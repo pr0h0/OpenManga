@@ -422,3 +422,11 @@ test("comments survive restoration after their author deletes their account", as
   const rows = await h.deps.db.select().from(panelComments).where(eq(panelComments.panelId, c.panelId));
   expect(rows.find((r) => r.body === "Historical comment")?.authorUserId).toBeNull();
 });
+
+test("a trashed project with snapshots can be deleted permanently", async () => {
+  const f = await fixture();
+  await owner.post(`/api/chapters/${f.chapters[0]!.id}/snapshots`, { label: "Kept" }, 201);
+  await owner.post(`/api/projects/${f.projectId}/status`, { action: "trash" });
+  await owner.del(`/api/projects/${f.projectId}`);
+  await owner.get(`/api/projects/${f.projectId}`, 404);
+});
