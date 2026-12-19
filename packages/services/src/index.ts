@@ -26,6 +26,7 @@ export * from "./provenance.ts";
 export * from "./providers.ts";
 export * from "./readiness.ts";
 export * from "./render-cache.ts";
+export * from "./snapshots.ts";
 export * from "./staleness.ts";
 export * from "./storage-policy.ts";
 export * from "./trace.ts";

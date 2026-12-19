@@ -12,6 +12,7 @@ import {
   isNull,
   lt,
   outbox,
+  projects,
   sql,
 } from "@openmanga/db";
 import { hashOf } from "@openmanga/domain";
@@ -143,6 +144,9 @@ export class JobService {
   }
 
   private async insertGenerationJob(tx: DbOrTx, j: NewGenerationJob, opts: { enqueue?: boolean }) {
+    // Held until the outbox commits, so a snapshot restore (which locks the row FOR UPDATE) never misses a new job.
+    if (j.projectId)
+      await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, j.projectId)).for("key share");
     if (await budgetOverrideConfirmed(tx, j.projectId, j.userId))
       j = { ...j, parameters: { ...j.parameters, allowOverBudget: true } };
     const estimatedCostUsd = await reserveGenerationBudget(tx, this.opts.config, j);
@@ -216,6 +220,7 @@ export class JobService {
     },
   ) {
     return tx.transaction(async (tx) => {
+      await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, a.projectId)).for("key share");
       if (await budgetOverrideConfirmed(tx, a.projectId, a.userId))
         a = { ...a, options: { ...a.options, allowOverBudget: true } };
       const estimatedCostUsd = await reserveAudioBudget(tx, this.opts.config, a);
@@ -253,24 +258,27 @@ export class JobService {
       options: Record<string, unknown>;
     },
   ) {
-    const [job] = await tx
-      .insert(exportJobs)
-      .values({
-        projectId: e.projectId,
-        userId: e.userId,
-        kind: e.kind,
-        chapterId: e.chapterId ?? null,
-        options: e.options,
-      })
-      .returning();
-    await addToOutbox(tx, {
-      queue: exportQueueFor(e.kind),
-      jobName: e.kind,
-      jobId: job!.id,
-      payload: { exportJobId: job!.id },
-      priority: 5,
+    return tx.transaction(async (tx) => {
+      await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, e.projectId)).for("key share");
+      const [job] = await tx
+        .insert(exportJobs)
+        .values({
+          projectId: e.projectId,
+          userId: e.userId,
+          kind: e.kind,
+          chapterId: e.chapterId ?? null,
+          options: e.options,
+        })
+        .returning();
+      await addToOutbox(tx, {
+        queue: exportQueueFor(e.kind),
+        jobName: e.kind,
+        jobId: job!.id,
+        payload: { exportJobId: job!.id },
+        priority: 5,
+      });
+      return job!;
     });
-    return job!;
   }
 
   /**

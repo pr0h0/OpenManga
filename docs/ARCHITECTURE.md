@@ -124,6 +124,23 @@ The browser's explicit project-budget confirmation (`x-allow-over-budget: 1`) is
 context to every job the request creates and verified against the project's owner or an administrator before it is
 stored. The server's monthly ceiling is always checked.
 
+## Production snapshots
+
+`packages/services/src/snapshots.ts` saves a chapter's production in `chapter_snapshots` (migration `0056`). One SQL
+statement captures scenes, beats, pages, panels, specs, outfits, lettering and its translations, narration, audio
+takes, comments and notifications as versioned JSON. Re-planning saves a snapshot in its apply transaction before
+replacing pages; bulk panel generation snapshots each affected chapter that already has artwork, under the bulk's
+batch id as the group, before queuing images. The newest 20 automatic groups are kept per project; manual ones stay.
+
+Restoring a group restores all its chapters in one transaction and first saves the current production as another
+group. Active jobs or runs, and approved or locked content, block it. Job creation takes a `KEY SHARE` lock on the
+project row until its outbox commits, and restore takes `FOR UPDATE`, so no job slips in between. Rows are inserted
+with only the columns the snapshot saved, so a column added by a later migration takes its default. Restored pages
+get a fresh change time so downstream videos show as stale. Comment authors and agent/share references are checked
+against current records; notifications respect current membership and keep their latest read state.
+`snapshot_assets` keeps the saved artwork and audio out of retention, the trash purge and hard deletion until the
+snapshot is removed; trashing stays allowed and a restore takes the files back out of the trash.
+
 ## Production runs
 
 A production run (`production_runs`, `apps/api/src/lib/production.ts`) drives the whole pipeline for a project —

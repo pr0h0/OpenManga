@@ -35,6 +35,7 @@ export async function storageCandidates(db: Database, projectId: string | null =
       select a.*, a.byte_size + coalesce((select sum(v.byte_size) from asset_variants v where v.asset_id = a.id), 0)
         as total_bytes
       from assets a where ${projectId ? sql`a.project_id = ${projectId}` : sql`true`}
+        and not exists (select 1 from snapshot_assets s where s.asset_id = a.id)
     ), tagged as (
       select id, total_bytes, created_at, case
           when metadata ? 'renderSection' then 'render_cache'
@@ -101,8 +102,7 @@ export async function applyStoragePlan(db: Database, store: AssetService, plan: 
       .from(assets)
       .where(inArray(assets.id, files.slice(i, i + 500)));
     for (const a of rows) {
-      await store.hardDelete(a);
-      deleted++;
+      if (await store.hardDelete(a)) deleted++;
     }
   }
   return deleted;

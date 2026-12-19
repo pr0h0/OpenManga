@@ -18,6 +18,7 @@ import {
 import { CommentBadge, useCommentCounts } from "../comments/comments.tsx";
 import { ActiveBatches } from "../generation/BatchStatus.tsx";
 import { useProject, useProjectId } from "../project/ProjectLayout.tsx";
+import { SnapshotsButton } from "../project/Snapshots.tsx";
 import { PreviewVideoButton } from "../video/VideoPreview.tsx";
 import { BulkGenerateButton, LayoutThumb } from "./BulkGenerate.tsx";
 
@@ -159,6 +160,7 @@ export function PagesPage() {
             <label className="sr-only" htmlFor="chapter-select">
               Chapter
             </label>
+            <SnapshotsButton projectId={projectId} chapterId={chapterId} />
             <select
               id="chapter-select"
               className="input w-56"

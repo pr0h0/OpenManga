@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Production snapshots:** re-planning a chapter and bulk panel generation save the chapter's production first
+  (pages, panels, specs, outfits, lettering and its translations, narration, audio takes, comments). Pages and the
+  project overview can save and restore snapshots; one operation restores all its chapters in a single transaction
+  and saves the current state first, so a restore can be undone. Restoring is refused while the project has active
+  jobs or a running production, and over approved or locked content; re-planning over approved or locked content is
+  now refused too. A snapshot's artwork and audio are kept out of storage retention and permanent deletion; trashing
+  an old version still works, and restoring brings it back out of the trash. The newest 20 automatic operations are
+  kept per project; snapshots saved by hand stay until deleted. Migration `0056_production_snapshots`. Ported from a
+  community fork by Sean Wu.
 - **Deployment:** `BUN_REGISTRY`, `DEBIAN_MIRROR`, `PIP_INDEX_URL` and `TORCH_INDEX_URL` in `.env` point the image
   builds (app, nginx, kokoro, whisper) at package mirrors, for networks that cannot reach npm, Debian or PyPI.
   Bun's package cache persists between builds in a BuildKit cache mount. Defaults are unchanged. A failed torch or

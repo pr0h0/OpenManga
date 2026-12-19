@@ -20,6 +20,7 @@ import {
   projectBudget,
   recordError,
   renewGenerationBudget,
+  SnapshotError,
 } from "@openmanga/services";
 import type { WorkerDeps } from "../context.ts";
 import {
@@ -59,6 +60,7 @@ export function userFacingError(e: unknown): { code: string; message: string } {
   if (e instanceof ProviderError)
     return { code: e.code, message: `${e.userMessage}${e.requestId ? ` (request ${e.requestId})` : ""}` };
   if (e instanceof JobCancelledError) return { code: "cancelled", message: "Cancelled" };
+  if (e instanceof SnapshotError) return { code: "invalid_input", message: e.message };
   if (e instanceof Error && e.name === "InputError") return { code: "invalid_input", message: e.message };
   return { code: "internal", message: "Unexpected processing error. The details were logged for administrators." };
 }
