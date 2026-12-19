@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `budget_price_required`). An owner's explicit project-budget override is kept; the server ceiling still applies.
   Any queued paid job, not only batch jobs, now pauses before its provider call once a cap is reached, and paused
   jobs can be retried. Migration `0055_job_cost_estimates`. Ported from a community fork by Sean Wu.
+- **Worker:** a job cancelled in the moment between the worker reading it and claiming it is now finished as
+  cancelled, instead of staying `cancel_requested` forever. A queued job whose requester's account was disabled is
+  cancelled before it runs. Ported from a community fork by Sean Wu.
 
 ## [0.23.0] — 2026-12-05
 
