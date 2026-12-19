@@ -23,6 +23,8 @@ import {
   type QueueName,
   RENDER_EXPORT_KINDS,
 } from "@openmanga/queue";
+import { budgetOverrideConfirmed } from "./budget-authorization.ts";
+import { type BudgetConfig, reserveAudioBudget, reserveGenerationBudget } from "./job-budget.ts";
 
 export const QUEUE_FOR_KIND: Record<GenerationKind, QueueName> = {
   story_analysis: "text-ai",
@@ -120,7 +122,12 @@ const RETRY_CLAIMED = "00000000-0000-0000-0000-000000000000";
 export class JobService {
   constructor(
     private readonly db: Database,
-    private readonly opts: { queue?: JobQueue; dispatcher?: OutboxDispatcher; events?: EventBus } = {},
+    private readonly opts: {
+      queue?: JobQueue;
+      dispatcher?: OutboxDispatcher;
+      events?: EventBus;
+      config?: BudgetConfig;
+    } = {},
   ) {}
 
   /** Job row + inputs + outbox entry in ONE transaction. */
@@ -130,6 +137,13 @@ export class JobService {
    * synchronously in the meantime is exactly what the caller is paying half price to avoid.
    */
   async createGenerationJob(tx: DbOrTx, j: NewGenerationJob, opts: { enqueue?: boolean } = {}) {
+    return tx.transaction((inner) => this.insertGenerationJob(inner, j, opts));
+  }
+
+  private async insertGenerationJob(tx: DbOrTx, j: NewGenerationJob, opts: { enqueue?: boolean }) {
+    if (await budgetOverrideConfirmed(tx, j.projectId, j.userId))
+      j = { ...j, parameters: { ...j.parameters, allowOverBudget: true } };
+    const estimatedCostUsd = await reserveGenerationBudget(tx, this.opts.config, j);
     const queue = QUEUE_FOR_KIND[j.kind];
     const inputs = j.inputs ?? [];
     const [job] = await tx
@@ -153,6 +167,7 @@ export class JobService {
         optionsHash: hashOf({ provider: j.provider, model: j.model, parameters: j.parameters ?? {} }),
         provider: j.provider ?? null,
         model: j.model ?? null,
+        estimatedCostUsd,
         parameters: j.parameters ?? {},
         input: j.input ?? {},
         maxAttempts: j.maxAttempts ?? 3,
@@ -198,26 +213,32 @@ export class JobService {
       options?: Record<string, unknown>;
     },
   ) {
-    const [job] = await tx
-      .insert(audioJobs)
-      .values({
-        projectId: a.projectId,
-        userId: a.userId,
-        segmentId: a.segmentId,
-        voice: a.voice,
-        speed: a.speed,
-        batchId: a.batchId ?? null,
-        options: a.options ?? {},
-      })
-      .returning();
-    await addToOutbox(tx, {
-      queue: "tts",
-      jobName: "tts",
-      jobId: job!.id,
-      payload: { audioJobId: job!.id },
-      priority: a.priority ?? 5,
+    return tx.transaction(async (tx) => {
+      if (await budgetOverrideConfirmed(tx, a.projectId, a.userId))
+        a = { ...a, options: { ...a.options, allowOverBudget: true } };
+      const estimatedCostUsd = await reserveAudioBudget(tx, this.opts.config, a);
+      const [job] = await tx
+        .insert(audioJobs)
+        .values({
+          projectId: a.projectId,
+          userId: a.userId,
+          segmentId: a.segmentId,
+          voice: a.voice,
+          speed: a.speed,
+          batchId: a.batchId ?? null,
+          options: a.options ?? {},
+          estimatedCostUsd,
+        })
+        .returning();
+      await addToOutbox(tx, {
+        queue: "tts",
+        jobName: "tts",
+        jobId: job!.id,
+        payload: { audioJobId: job!.id },
+        priority: a.priority ?? 5,
+      });
+      return job!;
     });
-    return job!;
   }
 
   async createExportJob(
@@ -549,7 +570,7 @@ export class JobService {
   /** Retry creates a NEW job (history preserved) with the same compiled prompt and inputs. */
   async retryGeneration(jobId: string, userId: string | null) {
     const [job] = await this.db.select().from(generationJobs).where(eq(generationJobs.id, jobId));
-    if (!job || !["failed", "cancelled"].includes(job.status)) return null;
+    if (!job || !["failed", "cancelled", "paused"].includes(job.status)) return null;
     if (job.retriedByJobId) return null;
     const inputs = await this.db
       .select()

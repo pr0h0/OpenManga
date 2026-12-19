@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Budgets:** AI jobs reserve their estimated cost in the same transaction as their outbox row, so concurrent
+  requests share the remaining project and server budget instead of each passing the check against the same spend.
+  Reservations count settled usage once, are released on final states, and are renewed before each retry. With no
+  cap in force nothing is locked. Under a cap, a paid model with no configured rate is refused (422
+  `budget_price_required`). An owner's explicit project-budget override is kept; the server ceiling still applies.
+  Any queued paid job, not only batch jobs, now pauses before its provider call once a cap is reached, and paused
+  jobs can be retried. Migration `0055_job_cost_estimates`. Ported from a community fork by Sean Wu.
+
 ## [0.23.0] — 2026-12-05
 
 Idle containers no longer hold their full memory. No migrations. New settings, all optional:

@@ -89,6 +89,8 @@ export const generationJobs = pgTable(
     provider: text("provider"),
     model: text("model"),
     providerRequestId: text("provider_request_id"),
+    /** Estimated spend held while this job is queued or running. */
+    estimatedCostUsd: numeric("estimated_cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
     /** Set when POST /generations/:id/retry created a replacement, so pollers can tell a handled failure apart. */
     retriedByJobId: uuid("retried_by_job_id"),
     templateName: text("template_name"),
@@ -226,6 +228,8 @@ export const audioJobs = pgTable(
     status: jobStatus("status").notNull().default("queued"),
     voice: text("voice").notNull(),
     speed: real("speed").notNull(),
+    /** Estimated spend held while this job is queued or running. */
+    estimatedCostUsd: numeric("estimated_cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
     /** { ai: { credentialId, model } } when a BYOK voice provider was chosen; empty = server default (Kokoro). */
     options: jsonb("options").$type<Record<string, unknown>>().notNull().default({}),
     attempts: integer("attempts").notNull().default(0),

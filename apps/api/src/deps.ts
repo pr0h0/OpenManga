@@ -28,7 +28,7 @@ export function buildDeps(config: AppConfig): Deps & { close(): Promise<void> } 
   const dispatcher = new OutboxDispatcher(db, queue, logger);
   const storage = createAssetStorage(config);
   const assets = new AssetService(db, storage, config);
-  const jobs = new JobService(db, { queue, dispatcher, events });
+  const jobs = new JobService(db, { queue, dispatcher, events, config });
   const providers = providerInfo(config);
   const credentials = new CredentialService(db, config);
   const resolver = new ProviderResolver(config, credentials, logger);
