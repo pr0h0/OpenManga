@@ -23,7 +23,7 @@ Desktop; running the services directly on the host OS is not supported.
 | Bun | **1.4** (`oven/bun:1.4-debian`); CI pins `1.4.2` | `deploy/docker/*.Dockerfile`, `.github/workflows/ci.yml` |
 | nginx | **1.31-alpine** | `deploy/docker/nginx.Dockerfile` |
 | ffmpeg | Debian package in the app image | `deploy/docker/app.Dockerfile` |
-| Python (Kokoro only) | **3.11-slim** with CPU-only `torch==2.5.1` | `services/kokoro/Dockerfile` |
+| Python (Kokoro only) | **3.12-slim** with CPU-only `torch==2.11.0` | `services/kokoro/Dockerfile` |
 
 Postgres and Redis are ordinary instances — an external managed Postgres 17 or Redis 7 works, point `DATABASE_URL` and
 `REDIS_URL` at it and drop the compose services. Do not point the app at a Redis configured to evict keys: queue state
