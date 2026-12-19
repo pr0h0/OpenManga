@@ -249,9 +249,16 @@ async function restoreCommentMetadata(tx: DbOrTx, projectId: string, saved: Snap
  */
 async function dropMissingReferences(tx: DbOrTx, saved: SnapshotData["tables"]) {
   const tables = structuredClone(saved);
-  const fks = await tx.execute<{ tbl: SnapshotTable; col: string; ref: string; refcol: string; notnull: boolean }>(sql`
+  const fks = await tx.execute<{
+    tbl: SnapshotTable;
+    col: string;
+    ref: string;
+    refcol: string;
+    reftype: string;
+    notnull: boolean;
+  }>(sql`
     select c.conrelid::regclass::text as tbl, a.attname as col, c.confrelid::regclass::text as ref,
-      fa.attname as refcol, a.attnotnull as notnull
+      fa.attname as refcol, format_type(fa.atttypid, fa.atttypmod) as reftype, a.attnotnull as notnull
     from pg_constraint c
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
     join pg_attribute fa on fa.attrelid = c.confrelid and fa.attnum = c.confkey[1]
@@ -262,9 +269,14 @@ async function dropMissingReferences(tx: DbOrTx, saved: SnapshotData["tables"]) 
     const rows = tables[fk.tbl];
     const wanted = [...new Set(rows.map((r) => r[fk.col]).filter((v): v is string => typeof v === "string"))];
     if (!wanted.length) continue;
+    // The values are cast, not the column, so its key index is used; KEY SHARE keeps them until the insert.
+    const values = sql.join(
+      wanted.map((v) => sql`${v}::${sql.raw(fk.reftype)}`),
+      sql`, `,
+    );
     const found = await tx.execute<{ id: string }>(
       sql`select ${sql.identifier(fk.refcol)}::text as id from ${sql.identifier(fk.ref)}
-        where ${sql.identifier(fk.refcol)}::text in (${idList(wanted)})`,
+        where ${sql.identifier(fk.refcol)} in (${values}) for key share`,
     );
     const present = new Set(found.map((r) => r.id));
     if (present.size === wanted.length) continue;
