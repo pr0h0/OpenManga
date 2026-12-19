@@ -58,7 +58,7 @@ import {
   stripPageHeight,
 } from "@openmanga/schemas";
 import { outfitNamedIn, outfitTimeline } from "./outfits.ts";
-import { createChapterSnapshot, SnapshotError } from "./snapshots.ts";
+import { createChapterSnapshot, hasApprovedContent, SnapshotError } from "./snapshots.ts";
 import { recordNarrationFingerprint, recordPlanFingerprint } from "./staleness.ts";
 import { traceChapter } from "./trace.ts";
 
@@ -849,13 +849,4 @@ export async function applyChapterPlan(
     await traceChapter(tx, chapterId);
     return { applied: true, pages: pageOrder, panels: panelCount };
   });
-}
-
-/** Whether a re-plan would replace an approved or locked page or panel of this chapter. */
-export async function hasApprovedContent(db: Database | Tx, chapterId: string): Promise<boolean> {
-  const [row] = await db.execute<{ locked: boolean }>(sql`select
-    exists(select 1 from pages where chapter_id = ${chapterId} and status in ('approved','locked'))
-    or exists(select 1 from panels p join pages pg on pg.id = p.page_id where pg.chapter_id = ${chapterId}
-      and p.approval_status in ('approved','locked')) as locked`);
-  return row?.locked ?? false;
 }

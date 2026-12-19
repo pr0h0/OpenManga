@@ -166,13 +166,16 @@ export async function snapshotPanels(
     });
 }
 
+// Paused and paste-mode (awaiting_input) jobs resume later and would overwrite the restored content.
+const FINAL = sql`('completed','failed','cancelled')`;
+
 export async function assertRestoreIdle(tx: DbOrTx, projectId: string) {
   // New generation/audio/export jobs take a KEY SHARE lock on this row until their outbox commits.
   await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
   const [busy] = await tx.execute<{ busy: boolean }>(sql`select
-    exists(select 1 from generation_jobs where project_id = ${projectId} and status in ('queued','processing','submitted','cancel_requested'))
-    or exists(select 1 from audio_jobs where project_id = ${projectId} and status in ('queued','processing','cancel_requested'))
-    or exists(select 1 from export_jobs where project_id = ${projectId} and status in ('queued','processing'))
+    exists(select 1 from generation_jobs where project_id = ${projectId} and status not in ${FINAL})
+    or exists(select 1 from audio_jobs where project_id = ${projectId} and status not in ${FINAL})
+    or exists(select 1 from export_jobs where project_id = ${projectId} and status not in ${FINAL})
     or exists(select 1 from production_runs where project_id = ${projectId} and status in ('running','waiting','paused')) as busy`);
   if (busy?.busy)
     throw new SnapshotError(
@@ -311,11 +314,7 @@ export async function restoreChapterSnapshot(
     .where(eq(pages.chapterId, chapter.id))
     .orderBy(panels.id)
     .for("update");
-  const [locked] = await tx.execute<{ locked: boolean }>(sql`select
-    exists(select 1 from pages where chapter_id = ${chapter.id} and status in ('approved','locked'))
-    or exists(select 1 from panels p join pages pg on pg.id = p.page_id where pg.chapter_id = ${chapter.id}
-      and p.approval_status in ('approved','locked')) as locked`);
-  if (chapter.planStatus === "locked" || locked?.locked)
+  if (chapter.planStatus === "locked" || (await hasApprovedContent(tx, chapter.id)))
     throw new SnapshotError(409, "Approved or locked content cannot be replaced by a snapshot");
   if (snapshot.data.version !== 1) throw new SnapshotError(409, "This snapshot format is not supported");
   const tables = await dropMissingReferences(tx, await restoreCommentMetadata(tx, projectId, snapshot.data.tables));
@@ -379,4 +378,13 @@ export async function createProjectSnapshot(tx: DbOrTx, projectId: string, userI
   for (const chapter of rows)
     snapshots.push(await createChapterSnapshot(tx, chapter.id, { reason: "manual", label, groupId, userId }));
   return { groupId, snapshots };
+}
+
+/** Whether a re-plan or a restore would replace an approved or locked page or panel of this chapter. */
+export async function hasApprovedContent(db: DbOrTx, chapterId: string): Promise<boolean> {
+  const [row] = await db.execute<{ locked: boolean }>(sql`select
+    exists(select 1 from pages where chapter_id = ${chapterId} and status in ('approved','locked'))
+    or exists(select 1 from panels p join pages pg on pg.id = p.page_id where pg.chapter_id = ${chapterId}
+      and p.approval_status in ('approved','locked')) as locked`);
+  return row?.locked ?? false;
 }

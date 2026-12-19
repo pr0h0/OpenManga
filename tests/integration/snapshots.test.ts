@@ -393,6 +393,11 @@ test("restoration refuses active jobs and snapshots cannot cross project or user
     ),
   );
   await restore(f.projectId, saved.groupId, 409);
+  // A budget-paused or paste-mode job resumes later and would overwrite the restore.
+  for (const status of ["paused", "awaiting_input"] as const) {
+    await h.deps.db.update(generationJobs).set({ status }).where(eq(generationJobs.id, job.id));
+    await restore(f.projectId, saved.groupId, 409);
+  }
   await h.deps.db.update(generationJobs).set({ status: "cancelled" }).where(eq(generationJobs.id, job.id));
   await restore(f.projectId, saved.groupId);
 });
