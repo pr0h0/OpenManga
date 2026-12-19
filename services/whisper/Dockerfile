@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/cac
 
 WORKDIR /srv
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+ARG PIP_INDEX_URL=https://pypi.org/simple
+RUN pip install --index-url "$PIP_INDEX_URL" -r requirements.txt
 
 COPY app.py engine.py ./
 RUN useradd -r -u 10001 -m whisper && mkdir -p /cache /tmp/uploads && chown -R whisper /cache /srv /tmp/uploads

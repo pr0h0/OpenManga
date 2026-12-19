@@ -35,7 +35,9 @@ docker compose run --rm migrate bun apps/api/src/cli/admin-create.ts   # or add 
 **Building behind a slow or blocked network.** The image builds fetch from npm, Debian and PyPI. Point them at
 mirrors in `.env` before `docker compose build`: `BUN_REGISTRY` (app and nginx images, e.g.
 `https://registry.npmmirror.com`), `DEBIAN_MIRROR` (app and kokoro, e.g. `https://mirrors.tuna.tsinghua.edu.cn`) and
-`PIP_INDEX_URL` (kokoro, e.g. `https://pypi.tuna.tsinghua.edu.cn/simple`). Base images come from Docker Hub; mirror
+`PIP_INDEX_URL` (kokoro and whisper, e.g. `https://pypi.tuna.tsinghua.edu.cn/simple`). Kokoro's CPU-only torch
+comes from its own index, `TORCH_INDEX_URL` (default `https://download.pytorch.org/whl/cpu`); a mirror of it must
+serve the `+cpu` wheels. Base images come from Docker Hub; mirror
 those with the Docker daemon's own `registry-mirrors` setting (`/etc/docker/daemon.json`). Bun's package cache is
 kept between builds in a BuildKit cache mount, so a rebuild only downloads what changed.
 
