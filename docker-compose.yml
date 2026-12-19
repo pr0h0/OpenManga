@@ -151,7 +151,11 @@ services:
   kokoro:
     <<: *hardened
     mem_limit: 6g
-    build: ./services/kokoro
+    build:
+      context: ./services/kokoro
+      args:
+        DEBIAN_MIRROR: "${DEBIAN_MIRROR:-http://deb.debian.org}"
+        PIP_INDEX_URL: "${PIP_INDEX_URL:-https://pypi.org/simple}"
     image: openmanga-kokoro:1
     restart: unless-stopped
     environment:
@@ -224,6 +228,9 @@ services:
         # Optional CLIs, each only for one subscription provider (see .env.example). Rebuild after changing.
         WITH_CLAUDE_CODE: "${WITH_CLAUDE_CODE:-false}"
         WITH_CODEX_CLI: "${WITH_CODEX_CLI:-false}"
+        # Package mirrors for a build that cannot reach the defaults (see docs/DEPLOYMENT.md).
+        BUN_REGISTRY: "${BUN_REGISTRY:-https://registry.npmjs.org}"
+        DEBIAN_MIRROR: "${DEBIAN_MIRROR:-http://deb.debian.org}"
     image: openmanga-app:1
     command: ["bun", "apps/api/src/cli/bootstrap.ts"]
     environment:
@@ -329,6 +336,7 @@ services:
       dockerfile: deploy/docker/nginx.Dockerfile
       args:
         GIT_SHA: "${GIT_SHA:-}"
+        BUN_REGISTRY: "${BUN_REGISTRY:-https://registry.npmjs.org}"
     image: openmanga-nginx:1
     restart: unless-stopped
     environment:

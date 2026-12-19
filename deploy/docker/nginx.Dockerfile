@@ -3,7 +3,10 @@ WORKDIR /app
 COPY package.json bun.lock tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN bun install --frozen-lockfile --ignore-scripts
+ARG BUN_REGISTRY=https://registry.npmjs.org
+RUN --mount=type=cache,id=open-manga-bun-cache,target=/root/.bun/install/cache,sharing=locked \
+    bun install --frozen-lockfile --ignore-scripts --registry "$BUN_REGISTRY" \
+    --cache-dir /root/.bun/install/cache
 # The web bundle bakes in its own build stamp (vite.config.ts); the commit comes in the same way as the app image's.
 ARG GIT_SHA=""
 RUN cd apps/web && bun run build

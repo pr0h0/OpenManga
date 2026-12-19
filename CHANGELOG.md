@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Deployment:** `BUN_REGISTRY`, `DEBIAN_MIRROR` and `PIP_INDEX_URL` in `.env` point the image builds at package
+  mirrors, for networks that cannot reach npm, Debian or PyPI. Bun's package cache persists between builds in a
+  BuildKit cache mount. Defaults are unchanged. Ported from a community fork by Sean Wu.
+
 ### Fixed
 
 - **Budgets:** AI jobs reserve their estimated cost in the same transaction as their outbox row, so concurrent

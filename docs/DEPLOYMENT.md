@@ -32,6 +32,13 @@ provider rate snapshots, re-encrypts stored provider keys onto the current key, 
 docker compose run --rm migrate bun apps/api/src/cli/admin-create.ts   # or add --username … --email … --password …
 ```
 
+**Building behind a slow or blocked network.** The image builds fetch from npm, Debian and PyPI. Point them at
+mirrors in `.env` before `docker compose build`: `BUN_REGISTRY` (app and nginx images, e.g.
+`https://registry.npmmirror.com`), `DEBIAN_MIRROR` (app and kokoro, e.g. `https://mirrors.tuna.tsinghua.edu.cn`) and
+`PIP_INDEX_URL` (kokoro, e.g. `https://pypi.tuna.tsinghua.edu.cn/simple`). Base images come from Docker Hub; mirror
+those with the Docker daemon's own `registry-mirrors` setting (`/etc/docker/daemon.json`). Bun's package cache is
+kept between builds in a BuildKit cache mount, so a rebuild only downloads what changed.
+
 Then open `http://127.0.0.1:3480/app/` (or your domain). nginx binds `NGINX_BIND:NGINX_PORT`, default
 `127.0.0.1:3480`, so nothing is exposed beyond loopback until you put a tunnel or reverse proxy in front of it.
 

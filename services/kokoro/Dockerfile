@@ -1,13 +1,16 @@
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/cache/huggingface
-RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libsndfile1 && rm -rf /var/lib/apt/lists/*
+ARG DEBIAN_MIRROR=http://deb.debian.org
+RUN sed -i "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
+ && apt-get update && apt-get install -y --no-install-recommends espeak-ng libsndfile1 && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
 COPY requirements.txt .
 # CPU-only torch keeps the image far smaller than the CUDA default.
+ARG PIP_INDEX_URL=https://pypi.org/simple
 RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.11.0" \
- && pip install -r requirements.txt \
+ && pip install --index-url "$PIP_INDEX_URL" -r requirements.txt \
  && python -m spacy download en_core_web_sm || true
 
 COPY app.py engine.py ./
