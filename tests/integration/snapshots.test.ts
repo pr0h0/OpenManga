@@ -322,15 +322,13 @@ test("a character and outfit deleted after the snapshot do not block its restore
     .insert(characterOutfits)
     .values({ characterId: character!.id, name: "Coat" })
     .returning();
-  await h.deps.db
-    .insert(outfitAssignments)
-    .values({
-      projectId: f.projectId,
-      characterId: character!.id,
-      outfitId: outfit!.id,
-      panelId: c.panelId,
-      scope: "panel",
-    });
+  await h.deps.db.insert(outfitAssignments).values({
+    projectId: f.projectId,
+    characterId: character!.id,
+    outfitId: outfit!.id,
+    panelId: c.panelId,
+    scope: "panel",
+  });
   await h.deps.db.update(dialogueLines).set({ characterId: character!.id }).where(eq(dialogueLines.pageId, c.pageId));
   const saved = await owner.post<{ groupId: string }>(`/api/projects/${f.projectId}/snapshots`, {}, 201);
   await h.deps.db.delete(characters).where(eq(characters.id, character!.id));
