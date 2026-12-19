@@ -212,6 +212,18 @@ test("re-planning automatically saves the chapter that it replaces", async () =>
   expect((await owner.get<Page>(`/api/pages/${c.pageId}`)).panels[0]!.id).toBe(c.panelId);
 });
 
+test("re-planning over an approved panel is refused before any plan job is queued", async () => {
+  const f = await fixture();
+  const c = f.chapters[0]!;
+  await h.deps.db.update(panels).set({ approvalStatus: "approved" }).where(eq(panels.id, c.panelId));
+  await owner.post(`/api/chapters/${c.id}/plan`, { replace: true }, 409);
+  const jobs = await h.deps.db
+    .select()
+    .from(generationJobs)
+    .where(and(eq(generationJobs.kind, "chapter_plan"), eq(generationJobs.targetId, c.id)));
+  expect(jobs).toHaveLength(0);
+});
+
 test("snapshot assets can be trashed but not purged, and a restore brings them back", async () => {
   const f = await fixture();
   const c = f.chapters[0]!;

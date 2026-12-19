@@ -520,11 +520,7 @@ export async function applyChapterPlan(
         .where(eq(pages.chapterId, chapterId))
         .orderBy(panels.id)
         .for("update");
-      const [locked] = await tx.execute<{ locked: boolean }>(sql`select
-        exists(select 1 from pages where chapter_id = ${chapterId} and status in ('approved','locked'))
-        or exists(select 1 from panels p join pages pg on pg.id = p.page_id where pg.chapter_id = ${chapterId}
-          and p.approval_status in ('approved','locked')) as locked`);
-      if (chapter.planStatus === "locked" || locked?.locked)
+      if (chapter.planStatus === "locked" || (await hasApprovedContent(tx, chapterId)))
         throw new SnapshotError(409, "Approved or locked chapter content cannot be replaced");
       await createChapterSnapshot(tx, chapterId, {
         reason: "before_replan",
@@ -853,4 +849,13 @@ export async function applyChapterPlan(
     await traceChapter(tx, chapterId);
     return { applied: true, pages: pageOrder, panels: panelCount };
   });
+}
+
+/** Whether a re-plan would replace an approved or locked page or panel of this chapter. */
+export async function hasApprovedContent(db: Database | Tx, chapterId: string): Promise<boolean> {
+  const [row] = await db.execute<{ locked: boolean }>(sql`select
+    exists(select 1 from pages where chapter_id = ${chapterId} and status in ('approved','locked'))
+    or exists(select 1 from panels p join pages pg on pg.id = p.page_id where pg.chapter_id = ${chapterId}
+      and p.approval_status in ('approved','locked')) as locked`);
+  return row?.locked ?? false;
 }
