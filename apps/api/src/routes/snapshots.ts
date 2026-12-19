@@ -1,8 +1,9 @@
-import { and, asc, chapterSnapshots, chapters, desc, eq } from "@openmanga/db";
+import { and, asc, chapterSnapshots, chapters, desc, eq, getTableColumns } from "@openmanga/db";
 import {
   assertRestoreIdle,
   createChapterSnapshot,
   createProjectSnapshot,
+  pruneAutomaticSnapshots,
   restoreChapterSnapshot,
 } from "@openmanga/services";
 import { Hono } from "hono";
@@ -18,6 +19,8 @@ const view = (s: typeof chapterSnapshots.$inferSelect) => {
   const { data: _data, ...metadata } = s;
   return metadata;
 };
+/** Every column but the production document itself, which can be megabytes per chapter. */
+const { data: _data, ...metadataColumns } = getTableColumns(chapterSnapshots);
 
 doc({
   method: "GET",
@@ -29,7 +32,7 @@ snapshotRoutes.get("/projects/:projectId/snapshots", async (c) => {
   const p = await projectAccess(c, uuidParam(c, "projectId"), "read");
   const rows = await c
     .get("deps")
-    .db.select({ snapshot: chapterSnapshots, title: chapters.title })
+    .db.select({ snapshot: metadataColumns, title: chapters.title })
     .from(chapterSnapshots)
     .innerJoin(chapters, eq(chapters.id, chapterSnapshots.chapterId))
     .where(eq(chapterSnapshots.projectId, p.id))
@@ -41,7 +44,7 @@ snapshotRoutes.get("/projects/:projectId/snapshots", async (c) => {
       label: string;
       reason: string;
       createdAt: Date;
-      chapters: (ReturnType<typeof view> & { title: string })[];
+      chapters: ((typeof rows)[number]["snapshot"] & { title: string })[];
     }
   >();
   for (const { snapshot, title } of rows) {
@@ -52,7 +55,7 @@ snapshotRoutes.get("/projects/:projectId/snapshots", async (c) => {
       createdAt: snapshot.createdAt,
       chapters: [],
     };
-    group.chapters.push({ ...view(snapshot), title });
+    group.chapters.push({ ...snapshot, title });
     groups.set(group.id, group);
   }
   return c.json({ groups: [...groups.values()] });
@@ -114,6 +117,8 @@ snapshotRoutes.post("/projects/:projectId/snapshots/:groupId/restore", async (c)
     const restored = [];
     for (const snapshot of snapshots)
       restored.push(await restoreChapterSnapshot(tx, snapshot.id, p.id, user(c).id, undoGroupId));
+    // The undo group is the newest automatic one now; the restored group is kept whatever its age.
+    await pruneAutomaticSnapshots(tx, p.id, groupId);
     return { restored, undoGroupId };
   });
   for (const restored of result.restored)

@@ -4,10 +4,14 @@ import {
   assets,
   audioAssets,
   chapterSnapshots,
+  characterOutfits,
+  characters,
+  dialogueLines,
   eq,
   generationJobs,
   narrationLines,
   narrationSegments,
+  outfitAssignments,
   panelComments,
   panels,
   snapshotAssets,
@@ -284,6 +288,59 @@ test("a snapshot saved before a later migration still restores: a missing column
   await restore(f.projectId, saved.groupId);
   const [panel] = await h.deps.db.select().from(panels).where(eq(panels.id, f.chapters[0]!.panelId));
   expect(panel!.status).toBeTruthy();
+});
+
+test("restoring the oldest kept automatic operation does not prune it mid-restore", async () => {
+  const f = await fixture(2);
+  const [first, second] = f.chapters;
+  const oldest = crypto.randomUUID();
+  // A two-chapter operation, then enough newer ones that it is the last group kept.
+  await h.deps.db.transaction(async (tx) => {
+    for (const c of [first!, second!])
+      await createChapterSnapshot(tx, c.id, {
+        reason: "before_bulk_generation",
+        label: "oldest",
+        groupId: oldest,
+        userId,
+      });
+  });
+  for (let i = 1; i < AUTOMATIC_SNAPSHOTS_KEPT; i++)
+    await h.deps.db.transaction((tx) =>
+      createChapterSnapshot(tx, first!.id, { reason: "before_bulk_generation", label: `auto ${i}`, userId }),
+    );
+  const { undoGroupId } = await restore(f.projectId, oldest);
+  const ids = new Set((await groups(f.projectId)).map((g) => g.id));
+  expect(ids.has(oldest)).toBe(true);
+  expect(ids.has(undoGroupId)).toBe(true);
+});
+
+test("a character and outfit deleted after the snapshot do not block its restore", async () => {
+  const f = await fixture();
+  const c = f.chapters[0]!;
+  const [character] = await h.deps.db.insert(characters).values({ projectId: f.projectId, name: "Gone" }).returning();
+  const [outfit] = await h.deps.db
+    .insert(characterOutfits)
+    .values({ characterId: character!.id, name: "Coat" })
+    .returning();
+  await h.deps.db
+    .insert(outfitAssignments)
+    .values({
+      projectId: f.projectId,
+      characterId: character!.id,
+      outfitId: outfit!.id,
+      panelId: c.panelId,
+      scope: "panel",
+    });
+  await h.deps.db.update(dialogueLines).set({ characterId: character!.id }).where(eq(dialogueLines.pageId, c.pageId));
+  const saved = await owner.post<{ groupId: string }>(`/api/projects/${f.projectId}/snapshots`, {}, 201);
+  await h.deps.db.delete(characters).where(eq(characters.id, character!.id));
+  await restore(f.projectId, saved.groupId);
+  const lines = await h.deps.db.select().from(dialogueLines).where(eq(dialogueLines.pageId, c.pageId));
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.every((l) => l.characterId === null)).toBe(true);
+  expect(await h.deps.db.select().from(outfitAssignments).where(eq(outfitAssignments.panelId, c.panelId))).toHaveLength(
+    0,
+  );
 });
 
 test("a failed multi-chapter restore rolls back earlier chapters and the undo snapshots", async () => {

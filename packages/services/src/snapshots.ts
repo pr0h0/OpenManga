@@ -121,7 +121,9 @@ export async function createChapterSnapshot(
     if (found.length)
       await tx.insert(snapshotAssets).values(found.map((a) => ({ snapshotId: snapshot!.id, assetId: a.id })));
   }
-  if (opts.reason !== "manual") await pruneAutomaticSnapshots(tx, chapter.projectId);
+  // A restore prunes once it is done (it must not delete the group it is restoring); see the restore route.
+  if (opts.reason !== "manual" && opts.reason !== "before_restore")
+    await pruneAutomaticSnapshots(tx, chapter.projectId);
   return snapshot!;
 }
 
@@ -132,8 +134,9 @@ export const AUTOMATIC_SNAPSHOTS_KEPT = 20;
  * Every re-plan and bulk run saves a snapshot, and each pins its artwork and audio: without a limit, a project's
  * storage could never shrink. Saved-by-hand snapshots stay until deleted.
  */
-async function pruneAutomaticSnapshots(tx: DbOrTx, projectId: string) {
+export async function pruneAutomaticSnapshots(tx: DbOrTx, projectId: string, keepGroupId?: string) {
   await tx.execute(sql`delete from chapter_snapshots where project_id = ${projectId} and reason <> 'manual'
+    and ${keepGroupId ? sql`group_id <> ${keepGroupId}` : sql`true`}
     and group_id not in (select group_id from chapter_snapshots where project_id = ${projectId} and reason <> 'manual'
       group by group_id order by max(created_at) desc limit ${AUTOMATIC_SNAPSHOTS_KEPT})`);
 }
@@ -239,6 +242,39 @@ async function restoreCommentMetadata(tx: DbOrTx, projectId: string, saved: Snap
   return tables;
 }
 
+/**
+ * Saved rows can point at things deleted since (a character, an outfit, a location): a nullable reference is
+ * cleared and a row that cannot exist without it (an outfit assignment) is left out, instead of the whole restore
+ * failing on a foreign key. Read from the catalog, so a reference added by a later migration is covered too.
+ */
+async function dropMissingReferences(tx: DbOrTx, saved: SnapshotData["tables"]) {
+  const tables = structuredClone(saved);
+  const fks = await tx.execute<{ tbl: SnapshotTable; col: string; ref: string; refcol: string; notnull: boolean }>(sql`
+    select c.conrelid::regclass::text as tbl, a.attname as col, c.confrelid::regclass::text as ref,
+      fa.attname as refcol, a.attnotnull as notnull
+    from pg_constraint c
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    join pg_attribute fa on fa.attrelid = c.confrelid and fa.attnum = c.confkey[1]
+    where c.contype = 'f' and cardinality(c.conkey) = 1
+      and c.conrelid::regclass::text in (${idList(TABLES)})
+      and c.confrelid::regclass::text not in (${idList(TABLES)})`);
+  for (const fk of fks) {
+    const rows = tables[fk.tbl];
+    const wanted = [...new Set(rows.map((r) => r[fk.col]).filter((v): v is string => typeof v === "string"))];
+    if (!wanted.length) continue;
+    const found = await tx.execute<{ id: string }>(
+      sql`select ${sql.identifier(fk.refcol)}::text as id from ${sql.identifier(fk.ref)}
+        where ${sql.identifier(fk.refcol)}::text in (${idList(wanted)})`,
+    );
+    const present = new Set(found.map((r) => r.id));
+    if (present.size === wanted.length) continue;
+    const missing = (r: Record<string, unknown>) => typeof r[fk.col] === "string" && !present.has(r[fk.col] as string);
+    if (fk.notnull) tables[fk.tbl] = rows.filter((r) => !missing(r));
+    else for (const r of rows) if (missing(r)) r[fk.col] = null;
+  }
+  return tables;
+}
+
 export async function restoreChapterSnapshot(
   tx: DbOrTx,
   snapshotId: string,
@@ -270,7 +306,7 @@ export async function restoreChapterSnapshot(
   if (chapter.planStatus === "locked" || locked?.locked)
     throw new SnapshotError(409, "Approved or locked content cannot be replaced by a snapshot");
   if (snapshot.data.version !== 1) throw new SnapshotError(409, "This snapshot format is not supported");
-  const tables = await restoreCommentMetadata(tx, projectId, snapshot.data.tables);
+  const tables = await dropMissingReferences(tx, await restoreCommentMetadata(tx, projectId, snapshot.data.tables));
   const undo = await createChapterSnapshot(tx, chapter.id, {
     reason: "before_restore",
     label: "Before restoring snapshot",
