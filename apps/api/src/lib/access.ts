@@ -59,7 +59,7 @@ export async function projectAccess(
  * its owner's alone, like the chat it came from.
  */
 /** Job kinds whose input is one member's private material (see jobAccess). */
-export const OWNER_ONLY_KINDS = new Set(["agent_step", "expert_extract"]);
+export const OWNER_ONLY_KINDS = new Set(["agent_step", "expert_extract", "expert_reply", "expert_image"]);
 
 export async function jobAccess(
   c: Context<AppEnv>,

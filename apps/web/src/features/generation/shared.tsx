@@ -26,6 +26,8 @@ export const KIND_LABELS: Record<string, string> = {
   duplicate_scan: "Duplicate scan",
   thumbnail: "Video thumbnail",
   youtube_package: "YouTube package",
+  expert_reply: "Expert reply",
+  expert_image: "Expert image",
   expert_extract: "Expert action",
   bible_extract: "Bible extraction",
   timeline_extract: "Timeline extraction",

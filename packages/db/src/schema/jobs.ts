@@ -44,6 +44,9 @@ export type GenerationKind =
   | "text_batch_submit"
   /** Turns an expert's reply into something to apply (a project concept, premise, outline or YouTube text). */
   | "expert_extract"
+  /** An expert's text reply, or its separately retriable image. Both use the ordinary transactional outbox. */
+  | "expert_reply"
+  | "expert_image"
   /** Proposes story bible facts and character states from the chapters, for the user to review and apply. */
   | "bible_extract"
   /** Proposes the story timeline (events in story-time order, dates, births) from the chapters, for review. */

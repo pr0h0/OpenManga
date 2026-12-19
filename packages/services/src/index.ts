@@ -9,6 +9,7 @@ export * from "./budget-authorization.ts";
 export * from "./chatgpt-oauth.ts";
 export * from "./compose.ts";
 export * from "./credentials.ts";
+export * from "./experts.ts";
 export * from "./job-budget.ts";
 export * from "./jobs.ts";
 export * from "./lettering-translations.ts";

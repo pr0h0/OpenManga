@@ -231,6 +231,9 @@ doc({
 generationRoutes.post("/generations/:id/retry", async (c) => {
   const job = await jobWithAccess(c, uuidParam(c, "id"), "generate");
   const deps = c.get("deps");
+  // An expert message points at its current job: a copy made here would be refused by it. The chat retries them.
+  if (job.kind === "expert_reply" || job.kind === "expert_image")
+    throw conflict("Retry an expert reply or its image from the chat");
   // The retry runs as the caller, and a key is usable only by its owner: another member's keyed job would be claimed
   // here and then fail in the worker. Refused up front instead; the caller can run it again with their own key.
   if (job.userId !== user(c).id && (job.parameters.ai as { credentialId?: string } | null | undefined)?.credentialId)

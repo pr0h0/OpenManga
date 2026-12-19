@@ -40,9 +40,11 @@ under `AI_MOCK_MODE`). See `docs/DEPLOYMENT.md#youtube-stats`.
 
 ## Request → job → event flow
 
-Take `POST /api/panels/:id/generate` as the example; every queued AI operation follows the same steps. (An expert
-chat reply is the exception: the API writes it in the background in its own process and streams it over SSE,
-`GET /api/expert-chats/:id/stream`.)
+Take `POST /api/panels/:id/generate` as the example; every queued AI operation follows the same steps. Expert chats
+use these queues too: `expert_reply` on `text-ai` writes the text, then `expert_image` on `image-generation` draws an
+optional image, so an API restart no longer cuts a reply off and an image retry never buys the text again. Both stream
+updates through `GET /api/expert-chats/:id/stream` while the worker runs. The message keeps its current job id, so a
+late result from an older job cannot overwrite a retry.
 
 1. **API, synchronously** (`apps/api/src/routes/*`): validate the body with Zod, run the permission gate
    (`projectAccess`), check the server's monthly ceiling and the project budget (`assertBudget`, 402 `instance_budget_exceeded` /

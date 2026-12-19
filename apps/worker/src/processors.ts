@@ -6,6 +6,7 @@ import { panelClip } from "./handlers/clip.ts";
 import { continuityCheck } from "./handlers/continuity.ts";
 import { duplicateScan } from "./handlers/duplicates.ts";
 import { expertExtract } from "./handlers/expert-extract.ts";
+import { expertReply } from "./handlers/expert-reply.ts";
 import { processExport } from "./handlers/export.ts";
 import { coverageSheet, coverGeneration, panelEdit, panelGeneration, referenceGeneration } from "./handlers/image.ts";
 import { imageBatchSubmit, pollProviderBatches } from "./handlers/image-batch.ts";
@@ -39,7 +40,10 @@ import { inProject, type ProjectJob, runGenerationJob } from "./lib/runner.ts";
 type ProjectHandler = (deps: WorkerDeps, job: ProjectJob) => Promise<Record<string, unknown>>;
 
 /** Every kind that runs inside a project. An expert extraction may have none, so it is dispatched on its own. */
-const GENERATION_HANDLERS: Record<Exclude<GenerationKind, "expert_extract">, ProjectHandler> = {
+const GENERATION_HANDLERS: Record<
+  Exclude<GenerationKind, "expert_extract" | "expert_reply" | "expert_image">,
+  ProjectHandler
+> = {
   ...(TEXT_HANDLERS as Record<string, ProjectHandler>),
   story_analysis: storyAnalysis,
   story_rewrite: storyRewrite,
@@ -85,6 +89,7 @@ export function generationProcessor(deps: WorkerDeps) {
       job,
       (g) => {
         if (g.kind === "expert_extract") return expertExtract(deps, g);
+        if (g.kind === "expert_reply" || g.kind === "expert_image") return expertReply(deps, g);
         const handler = GENERATION_HANDLERS[g.kind];
         if (!handler) throw new Error(`No handler for ${g.kind}`);
         return handler(deps, inProject(g));

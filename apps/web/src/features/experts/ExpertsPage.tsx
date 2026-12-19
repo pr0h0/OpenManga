@@ -564,6 +564,11 @@ function MessageItem({
   const retry = useAction(() => post(`/expert-chats/${chatId}/retry`, { ...aiText(), imageAi: aiImage().ai }), {
     invalidate: [keys.chat(chatId)],
   });
+  // Only the picture: the text is kept and no text provider is called again.
+  const retryImage = useAction(
+    () => post(`/expert-chats/${chatId}/retry`, { imageOnly: true, imageAi: aiImage().ai }),
+    { invalidate: [keys.chat(chatId)] },
+  );
   const mine = m.role === "user";
   // While a reply is still arriving, its image prompt line is not part of the answer: it is drawn, then shown apart.
   const shown = m.status === "pending" ? m.content.split(IMAGE_MARKER)[0]!.trimEnd() : m.content;
@@ -600,7 +605,21 @@ function MessageItem({
             <p className="mt-1 whitespace-pre-wrap">{m.options.imagePrompt}</p>
           </details>
         )}
-        {m.options.imageError && <p className="mt-1 text-xs text-amber-600">No image: {m.options.imageError}</p>}
+        {m.options.imageError && (
+          <p className="mt-1 text-xs text-amber-600">
+            No image: {m.options.imageError}
+            {last && m.status === "done" && (
+              <button
+                type="button"
+                className="btn-ghost ml-2 px-1 py-0 text-[11px]"
+                disabled={retryImage.isPending}
+                onClick={() => retryImage.mutate()}
+              >
+                <RotateCcw className="size-3" /> Retry image
+              </button>
+            )}
+          </p>
+        )}
         {m.status === "failed" && <p className="text-xs text-red-500">{m.error ?? "The reply failed."}</p>}
         {m.status === "awaiting_input" && (
           <ManualAnswer
