@@ -605,6 +605,7 @@ type InstanceBudget = {
   limitUsd: number | null;
   source: "admin" | "env" | "none";
   spentUsd: number;
+  reservedUsd: number;
   remainingUsd: number | null;
   exceeded: boolean;
   monthStart: string;
@@ -630,7 +631,7 @@ function ServerBudget() {
   if (!q.data) return q.error ? <ErrorBox error={q.error} /> : null;
   const { budget: b, envDefaultUsd } = q.data;
   const value = draft ?? (b.limitUsd === null ? "" : String(b.limitUsd));
-  const pct = b.limitUsd ? Math.min(100, (b.spentUsd / b.limitUsd) * 100) : 0;
+  const pct = b.limitUsd ? Math.min(100, ((b.spentUsd + b.reservedUsd) / b.limitUsd) * 100) : 0;
   const month = new Date(b.monthStart).toLocaleDateString([], { month: "long", year: "numeric", timeZone: "UTC" });
   return (
     <section className="card p-4">
@@ -643,7 +644,8 @@ function ServerBudget() {
               : "chip bg-[var(--panel-2)] text-[var(--text)]"
           }
         >
-          {fmt.usd(b.spentUsd)} {b.limitUsd === null ? "spent, no ceiling" : `of ${fmt.usd(b.limitUsd)}`}
+          {fmt.usd(b.spentUsd)} spent · {fmt.usd(b.reservedUsd)} reserved{" "}
+          {b.limitUsd === null ? "· no ceiling" : `of ${fmt.usd(b.limitUsd)}`}
         </span>
       </div>
       {b.limitUsd !== null && (
@@ -663,8 +665,8 @@ function ServerBudget() {
       )}
       <p className="muted mb-3 text-sm">
         A ceiling on all AI spend on this server per calendar month, on top of each project's own cap. Once it is
-        reached, new AI work is refused and queued batches pause until it is raised or the month turns. Nobody can
-        confirm past it.
+        reached, new AI work is refused and queued work pauses until it is raised or the month turns. Estimates for
+        unfinished jobs are reserved against the remaining budget. Nobody can confirm past it.
         {b.exceeded && " It is reached now."}
       </p>
       <form

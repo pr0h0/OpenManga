@@ -127,14 +127,15 @@ export function NarrationPage() {
   const [audioScope, setAudioScope] = useState<"chapter" | "project">("chapter");
   const removeAudio = useAction(
     (scope: "chapter" | "project") =>
-      del<{ files: number; bytes: number }>(
+      del<{ files: number; bytes: number; protectedFiles: number }>(
         scope === "chapter"
           ? `/chapters/${chapterId}/narration/audio?language=${encodeURIComponent(lang)}`
           : `/projects/${projectId}/narration/audio`,
       ),
     {
       invalidate: [...invalidate, qk.project(projectId), ["narration-progress", projectId]],
-      success: (r) => `Deleted ${r.files} audio file(s), ${fmt.bytes(r.bytes)} freed`,
+      success: (r) =>
+        `Deleted ${r.files} audio file(s), ${fmt.bytes(r.bytes)} freed${r.protectedFiles ? `; ${r.protectedFiles} kept by production snapshots` : ""}`,
       onSuccess: () => setDeleteAudio(null),
     },
   );

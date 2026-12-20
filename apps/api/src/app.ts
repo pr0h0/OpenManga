@@ -1,3 +1,4 @@
+import { withBudgetAuthorization } from "@openmanga/services";
 import { Hono } from "hono";
 import type { AppEnv, Deps } from "./context.ts";
 import { trackActions } from "./lib/activity.ts";
@@ -45,6 +46,7 @@ import { referenceRoutes } from "./routes/references.ts";
 import { repurposeRoutes } from "./routes/repurpose.ts";
 import { seriesRoutes } from "./routes/series.ts";
 import { publicShareRoutes, shareRoutes } from "./routes/shares.ts";
+import { snapshotRoutes } from "./routes/snapshots.ts";
 import { storyRoutes } from "./routes/stories.ts";
 import { healthRoutes, miscRoutes } from "./routes/system.ts";
 import { timelineRoutes } from "./routes/timeline.ts";
@@ -63,6 +65,10 @@ import { youtubeAccountRoutes, youtubeRoutes } from "./routes/youtube.ts";
 export function mountApiRoutes(api: Hono<AppEnv>) {
   // Every caller of the routes (the browser, MCP tools, production runs) counts toward the user's local stats.
   api.use("*", trackActions);
+  // An owner's explicit "spend past the project budget" confirmation reaches every job this request creates.
+  api.use("*", (c, next) =>
+    withBudgetAuthorization(c.get("user")?.id ?? null, c.req.header("x-allow-over-budget") === "1", next),
+  );
   api.route("/auth", authRoutes);
   api.route("/dev", devMailRoutes);
   api.route("/admin", adminRoutes);
@@ -71,6 +77,7 @@ export function mountApiRoutes(api: Hono<AppEnv>) {
   // Domain routers that own several top-level prefixes.
   for (const r of [
     storyRoutes,
+    snapshotRoutes,
     characterRoutes,
     worldRoutes,
     referenceRoutes,

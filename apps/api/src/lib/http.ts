@@ -1,7 +1,7 @@
 import { AuthError } from "@openmanga/auth";
 import { type SQLWrapper, sql } from "@openmanga/db";
 import { ProviderError } from "@openmanga/domain";
-import { PlanningError } from "@openmanga/services";
+import { BudgetReservationError, PlanningError, SnapshotError } from "@openmanga/services";
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -27,7 +27,7 @@ export const badRequest = (msg: string, details?: unknown) => new ApiError(400, 
 export function handleError(err: Error, c: Context<AppEnv>) {
   const requestId = c.get("requestId");
   const log = c.get("log");
-  if (err instanceof ApiError) {
+  if (err instanceof ApiError || err instanceof BudgetReservationError) {
     return c.json({ error: { code: err.code, message: err.message, details: err.details, requestId } }, err.status);
   }
   if (err instanceof z.ZodError) {
@@ -57,6 +57,8 @@ export function handleError(err: Error, c: Context<AppEnv>) {
   if (err instanceof PlanningError) {
     return c.json({ error: { code: "planning_error", message: err.message, requestId } }, err.status);
   }
+  if (err instanceof SnapshotError)
+    return c.json({ error: { code: "snapshot_error", message: err.message, requestId } }, err.status);
   if (err instanceof ProviderError) {
     const rejected = err.code === "invalid_request" || err.code === "content_policy" || err.code === "synthesis_error";
     return c.json(

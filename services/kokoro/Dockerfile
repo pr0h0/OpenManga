@@ -1,14 +1,19 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/cache/huggingface
-RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libsndfile1 && rm -rf /var/lib/apt/lists/*
+ARG DEBIAN_MIRROR=http://deb.debian.org
+RUN sed -i "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
+ && apt-get update && apt-get install -y --no-install-recommends espeak-ng libsndfile1 && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
 COPY requirements.txt .
 # CPU-only torch keeps the image far smaller than the CUDA default.
-RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.11.0" \
- && pip install -r requirements.txt \
- && python -m spacy download en_core_web_sm || true
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+ARG PIP_INDEX_URL=https://pypi.org/simple
+# Only the spaCy model download (from GitHub) may fail: a failed torch or requirements install fails the build.
+RUN pip install --index-url "$TORCH_INDEX_URL" "torch==2.11.0" \
+ && pip install --index-url "$PIP_INDEX_URL" -r requirements.txt \
+ && (python -m spacy download en_core_web_sm || true)
 
 COPY app.py engine.py ./
 RUN useradd -r -u 10001 -m kokoro && mkdir -p /cache && chown -R kokoro /cache /srv

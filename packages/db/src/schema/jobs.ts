@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, real, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth.ts";
 import { createdAt, id, jobStatus, ts, updatedAt } from "./common.ts";
@@ -44,6 +45,9 @@ export type GenerationKind =
   | "text_batch_submit"
   /** Turns an expert's reply into something to apply (a project concept, premise, outline or YouTube text). */
   | "expert_extract"
+  /** An expert's text reply, or its separately retriable image. Both use the ordinary transactional outbox. */
+  | "expert_reply"
+  | "expert_image"
   /** Proposes story bible facts and character states from the chapters, for the user to review and apply. */
   | "bible_extract"
   /** Proposes the story timeline (events in story-time order, dates, births) from the chapters, for review. */
@@ -89,6 +93,8 @@ export const generationJobs = pgTable(
     provider: text("provider"),
     model: text("model"),
     providerRequestId: text("provider_request_id"),
+    /** Estimated spend held while this job is queued or running. */
+    estimatedCostUsd: numeric("estimated_cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
     /** Set when POST /generations/:id/retry created a replacement, so pollers can tell a handled failure apart. */
     retriedByJobId: uuid("retried_by_job_id"),
     templateName: text("template_name"),
@@ -226,6 +232,8 @@ export const audioJobs = pgTable(
     status: jobStatus("status").notNull().default("queued"),
     voice: text("voice").notNull(),
     speed: real("speed").notNull(),
+    /** Estimated spend held while this job is queued or running. */
+    estimatedCostUsd: numeric("estimated_cost_usd", { precision: 16, scale: 8 }).notNull().default("0"),
     /** { ai: { credentialId, model } } when a BYOK voice provider was chosen; empty = server default (Kokoro). */
     options: jsonb("options").$type<Record<string, unknown>>().notNull().default({}),
     attempts: integer("attempts").notNull().default(0),
@@ -384,6 +392,8 @@ export const aiUsage = pgTable(
     index("ai_usage_project_idx").on(t.projectId, t.createdAt),
     // Per-job cost: list endpoints sum it for every job they show.
     index("ai_usage_job_idx").on(t.generationJobId),
+    // Budget reservations sum each unfinished audio job's settled usage, which is keyed in metadata.
+    index("ai_usage_audio_job_idx").on(sql`(${t.metadata}->>'audioJobId')`),
   ],
 );
 

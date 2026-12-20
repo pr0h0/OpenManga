@@ -40,9 +40,11 @@ under `AI_MOCK_MODE`). See `docs/DEPLOYMENT.md#youtube-stats`.
 
 ## Request → job → event flow
 
-Take `POST /api/panels/:id/generate` as the example; every queued AI operation follows the same steps. (An expert
-chat reply is the exception: the API writes it in the background in its own process and streams it over SSE,
-`GET /api/expert-chats/:id/stream`.)
+Take `POST /api/panels/:id/generate` as the example; every queued AI operation follows the same steps. Expert chats
+use these queues too: `expert_reply` on `text-ai` writes the text, then `expert_image` on `image-generation` draws an
+optional image, so an API restart no longer cuts a reply off and an image retry never buys the text again. Both stream
+updates through `GET /api/expert-chats/:id/stream` while the worker runs. The message keeps its current job id, so a
+late result from an older job cannot overwrite a retry.
 
 1. **API, synchronously** (`apps/api/src/routes/*`): validate the body with Zod, run the permission gate
    (`projectAccess`), check the server's monthly ceiling and the project budget (`assertBudget`, 402 `instance_budget_exceeded` /
@@ -107,6 +109,40 @@ is work it runs `main.ts` as a child, and it stops that child (a normal SIGTERM 
 appears in Admin as `<host>-standby`. The first job after an idle stretch waits about 2 s for the worker to start.
 `WORKER_IDLE_STOP_SECONDS=0` runs `main.ts` all the time.
 
+## Budget reservations
+
+`JobService` reserves a generation or cloud-voice job's estimated cost when its job and outbox are written
+(`packages/services/src/job-budget.ts`). When a project cap or the server ceiling applies, a transaction advisory
+lock serializes reservations across projects and API replicas; with no cap the estimate is only recorded.
+`projectBudget` and `instanceBudget` include unfinished jobs' remaining estimates, less usage already recorded for
+each job, in one SQL statement. Final, cancelled and paused jobs release their allowance; the worker renews it before
+every attempt (`pausedByBudget`). Costs use the configured rate snapshots and the planner's unit estimates, so the
+provider's bill can still differ. Paid models without a rate cannot run under a cap. Local, manual, mock and
+subscription adapters, and jobs with no provider, hold nothing and are never paused (`isFreeJob`). A cloud-voice job
+the cap refuses at run time fails rather than pausing, since audio jobs have no resume. Usage recorded for an audio
+job is found through the `ai_usage_audio_job_idx` expression index on `metadata->>'audioJobId'` (migration `0057`).
+
+The browser's explicit project-budget confirmation (`x-allow-over-budget: 1`) is carried through an async request
+context to every job the request creates and verified against the project's owner or an administrator before it is
+stored. The server's monthly ceiling is always checked.
+
+## Production snapshots
+
+`packages/services/src/snapshots.ts` saves a chapter's production in `chapter_snapshots` (migration `0056`). One SQL
+statement captures scenes, beats, pages, panels, specs, outfits, lettering and its translations, narration, audio
+takes, comments and notifications as versioned JSON. Re-planning saves a snapshot in its apply transaction before
+replacing pages; bulk panel generation snapshots each affected chapter that already has artwork, under the bulk's
+batch id as the group, before queuing images. The newest 20 automatic groups are kept per project; manual ones stay.
+
+Restoring a group restores all its chapters in one transaction and first saves the current production as another
+group. Active jobs or runs, and approved or locked content, block it. Job creation takes a `KEY SHARE` lock on the
+project row until its outbox commits, and restore takes `FOR UPDATE`, so no job slips in between. Rows are inserted
+with only the columns the snapshot saved, so a column added by a later migration takes its default. Restored pages
+get a fresh change time so downstream videos show as stale. Comment authors and agent/share references are checked
+against current records; notifications respect current membership and keep their latest read state.
+`snapshot_assets` keeps the saved artwork and audio out of retention, the trash purge and hard deletion until the
+snapshot is removed; trashing stays allowed and a restore takes the files back out of the trash.
+
 ## Production runs
 
 A production run (`production_runs`, `apps/api/src/lib/production.ts`) drives the whole pipeline for a project —
@@ -121,9 +157,10 @@ The run is advanced **in the API process**: `POST /api/projects/:projectId/produ
 `POST /api/production-runs/:id/continue` advance it at once, and `server.ts` calls `tickProductionRuns` every 10 s for
 every run in `running`. Each pass finishes steps whose generation, audio or export jobs are done, starts the next,
 and stops at a review step (`waiting`), a job still in flight, a failure (`failed`), or a 402 from the budget
-(`paused`, so raising the cap and continuing picks up at the same step). A step looks only at what exists
-(`onlyMissing`, chapters without pages, and so on), so a restarted API resumes where the row stood. Concurrent
-passes on one run are prevented by a **lease on the row**: a pass claims it atomically
+or one of its jobs paused (at the budget, on a provider key or quota error, or by a user; `paused` in every case,
+so fixing the cause and continuing picks up at the same step, re-queueing the paused jobs under the same ids). A step
+looks only at what exists (`onlyMissing`, chapters without pages, and so on), so a restarted API resumes where the row
+stood. Concurrent passes on one run are prevented by a **lease on the row**: a pass claims it atomically
 (`UPDATE … SET lease_owner = $me, lease_until = now() + 2 min WHERE status = 'running' AND (lease_until IS NULL OR
 lease_until < now() OR lease_owner = $me)`), extends it every 30 s and on every save, writes only while it still holds
 it and the run is still `running` (so a run stopped meanwhile stays stopped), and releases it when it returns. `$me`

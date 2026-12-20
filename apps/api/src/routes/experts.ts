@@ -2,6 +2,7 @@ import {
   and,
   asc,
   assets,
+  type DbOrTx,
   desc,
   eq,
   expertChats,
@@ -23,7 +24,7 @@ import {
   type StoryOutline,
   type YoutubePackage,
 } from "@openmanga/schemas";
-import type { AiChoice } from "@openmanga/services";
+import { type AiChoice, queueReplyImage } from "@openmanga/services";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -35,9 +36,10 @@ import {
   assertServerBudget,
   assertStorageRoom,
   checkImageChoice,
+  overBudgetAllowed,
   textRun,
 } from "../lib/ai.ts";
-import { chatChannel, finishReply, runExpertReply, STALE_REPLY_MS } from "../lib/experts.ts";
+import { chatChannel, finishReply, STALE_REPLY_MS } from "../lib/experts.ts";
 import { ApiError, badRequest, body, conflict, notFound, user, uuidParam } from "../lib/http.ts";
 import { sessionStillValid } from "../lib/middleware.ts";
 import { doc } from "../lib/openapi.ts";
@@ -182,27 +184,56 @@ expertRoutes.post("/expert-chats", async (c) => {
   return c.json({ chat }, 201);
 });
 
+/**
+ * Moves pending replies whose job has ended (failed, cancelled or paused) to their final state. The worker does not
+ * write chat messages, so every route that reads or acts on a chat's state settles it first.
+ */
+async function settleReplies(db: DbOrTx, chatId: string) {
+  const pending = await db
+    .select()
+    .from(expertMessages)
+    .where(and(eq(expertMessages.chatId, chatId), eq(expertMessages.status, "pending")));
+  const jobIds = pending.map((m) => m.options.jobId).filter((id): id is string => Boolean(id));
+  const jobs = jobIds.length ? await db.select().from(generationJobs).where(inArray(generationJobs.id, jobIds)) : [];
+  for (const m of pending) {
+    const job = jobs.find((j) => j.id === m.options.jobId);
+    if (job && (job.status === "failed" || job.status === "cancelled" || job.status === "paused")) {
+      const error = job.failureReason ?? "The reply was cancelled. Retry it.";
+      // A budget-paused job is given up here, so it cannot run later beside the retry the user is offered.
+      if (job.status === "paused")
+        await db
+          .update(generationJobs)
+          .set({ status: "cancelled", finishedAt: new Date() })
+          .where(and(eq(generationJobs.id, job.id), eq(generationJobs.status, "paused")));
+      await db
+        .update(expertMessages)
+        .set(
+          job.kind === "expert_image"
+            ? { status: "done", options: { ...m.options, imageError: error } }
+            : { status: "failed", error },
+        )
+        .where(
+          and(
+            eq(expertMessages.id, m.id),
+            eq(expertMessages.status, "pending"),
+            sql`${expertMessages.options}->>'jobId' = ${job.id}`,
+          ),
+        );
+    } else if (!m.options.jobId && Date.now() - m.createdAt.getTime() > STALE_REPLY_MS) {
+      // Replies created by older releases had no queue job and cannot be resumed.
+      await db
+        .update(expertMessages)
+        .set({ status: "failed", error: "The reply was interrupted. Retry it." })
+        .where(and(eq(expertMessages.id, m.id), eq(expertMessages.status, "pending")));
+    }
+  }
+}
+
 doc({ method: "GET", path: "/api/expert-chats/:id", summary: "A chat and all its messages", tag: "experts" });
 expertRoutes.get("/expert-chats/:id", async (c) => {
   const chat = await ownChat(c, uuidParam(c, "id"));
   const { db } = c.get("deps");
-  // A reply still pending long after it started was cut off by a restart: say so, so it can be retried.
-  const stale = (
-    await db
-      .select({ id: expertMessages.id, at: expertMessages.createdAt })
-      .from(expertMessages)
-      .where(and(eq(expertMessages.chatId, chat.id), eq(expertMessages.status, "pending")))
-  ).filter((m) => Date.now() - m.at.getTime() > STALE_REPLY_MS);
-  if (stale.length)
-    await db
-      .update(expertMessages)
-      .set({ status: "failed", error: "The reply was interrupted (the server restarted). Retry it." })
-      .where(
-        inArray(
-          expertMessages.id,
-          stale.map((m) => m.id),
-        ),
-      );
+  await settleReplies(db, chat.id);
   const messages = await db
     .select()
     .from(expertMessages)
@@ -295,8 +326,40 @@ async function replyChoices(
   const text = await textRun(c, input.ai);
   if (image) await checkImageChoice(c, input.imageAi);
   const ai = text.parameters.ai as AiChoice | { manual: true } | undefined;
-  return { ai: ai ?? null, imageAi: choiceOf(input.imageAi) };
+  return { ai: ai ?? null, imageAi: choiceOf(input.imageAi), provider: text.provider, model: text.model };
 }
+/** Messages and their queue jobs commit together; retries replace only the current job pointer. */
+async function queueReply(
+  c: Parameters<typeof user>[0],
+  tx: DbOrTx,
+  chat: typeof expertChats.$inferSelect,
+  reply: typeof expertMessages.$inferSelect,
+  choices: Awaited<ReturnType<typeof replyChoices>>,
+) {
+  const job = await c.get("deps").jobs.createGenerationJob(tx, {
+    projectId: chat.projectId,
+    userId: user(c).id,
+    kind: "expert_reply",
+    priority: PRIORITY.single,
+    targetType: "expert_message",
+    targetId: reply.id,
+    provider: choices.provider,
+    model: choices.model,
+    parameters: {
+      ai: choices.ai,
+      imageAi: choices.imageAi,
+      allowOverBudget: chat.projectId ? await overBudgetAllowed(c, chat.projectId) : false,
+    },
+    input: { chatId: chat.id, messageId: reply.id },
+  });
+  const [saved] = await tx
+    .update(expertMessages)
+    .set({ options: { ...reply.options, jobId: job.id } })
+    .where(eq(expertMessages.id, reply.id))
+    .returning();
+  return saved!;
+}
+
 /** A paste-mode reply calls no text provider; drawing its image still does. */
 const spends = (choices: { ai: AiChoice | { manual: true } | null }, image: boolean) =>
   image || !(choices.ai && "manual" in choices.ai);
@@ -304,12 +367,13 @@ const spends = (choices: { ai: AiChoice | { manual: true } | null }, image: bool
 doc({
   method: "POST",
   path: "/api/expert-chats/:id/messages",
-  summary: "Send a message; the reply is written in the background and appears on the chat",
+  summary: "Send a message and queue the reply; it appears on the chat as it is written",
   tag: "experts",
   body: Send,
 });
 expertRoutes.post("/expert-chats/:id/messages", async (c) => {
   const chat = await ownChat(c, uuidParam(c, "id"));
+  await settleReplies(c.get("deps").db, chat.id);
   // Checked on every message, not only when the chat was linked: a member whose role changed or who left stops here.
   if (chat.projectId) await projectAccess(c, chat.projectId, "generate");
   const input = await body(c, Send);
@@ -330,38 +394,49 @@ expertRoutes.post("/expert-chats/:id/messages", async (c) => {
   if (busy.length) throw conflict("The expert is still answering the last message");
   const choices = await replyChoices(c, input, input.generateImage);
   await assertChatRoom(c, chat, spends(choices, input.generateImage));
-  const [sent] = await deps.db
-    .insert(expertMessages)
-    .values({ chatId: chat.id, role: "user", content: input.text.trim(), attachments: input.attachments })
-    .returning();
-  const [reply] = await deps.db
-    .insert(expertMessages)
-    .values({
-      chatId: chat.id,
-      role: "assistant",
-      status: "pending",
-      options: { generateImage: input.generateImage, aspectRatio: input.aspectRatio },
-      // A moment after the question, so the two always sort in the order they were said.
-      createdAt: new Date(sent!.createdAt.getTime() + 1),
-    })
-    .returning();
-  const first = await deps.db
-    .select({ id: expertMessages.id })
-    .from(expertMessages)
-    .where(and(eq(expertMessages.chatId, chat.id), eq(expertMessages.role, "user")))
-    .limit(2);
-  await deps.db
-    .update(expertChats)
-    .set({
-      updatedAt: new Date(),
-      lastMessageAt: new Date(),
-      // The first message names the chat, until it is renamed.
-      ...(first.length === 1 && input.text.trim()
-        ? { title: input.text.trim().replace(/\s+/g, " ").slice(0, 80) }
-        : {}),
-    })
-    .where(eq(expertChats.id, chat.id));
-  void runExpertReply(deps, { chatId: chat.id, messageId: reply!.id, userId: user(c).id, ...choices });
+  const { sent, reply } = await deps.db.transaction(async (tx) => {
+    await tx.select({ id: expertChats.id }).from(expertChats).where(eq(expertChats.id, chat.id)).for("update");
+    const [busy] = await tx
+      .select({ id: expertMessages.id })
+      .from(expertMessages)
+      .where(and(eq(expertMessages.chatId, chat.id), inArray(expertMessages.status, ["pending", "awaiting_input"])))
+      .limit(1);
+    if (busy) throw conflict("The expert is still answering the last message");
+    const [sent] = await tx
+      .insert(expertMessages)
+      .values({ chatId: chat.id, role: "user", content: input.text.trim(), attachments: input.attachments })
+      .returning();
+    const [draft] = await tx
+      .insert(expertMessages)
+      .values({
+        chatId: chat.id,
+        role: "assistant",
+        status: "pending",
+        options: { generateImage: input.generateImage, aspectRatio: input.aspectRatio },
+        // A moment after the question, so the two always sort in the order they were said.
+        createdAt: new Date(sent!.createdAt.getTime() + 1),
+      })
+      .returning();
+    const first = await tx
+      .select({ id: expertMessages.id })
+      .from(expertMessages)
+      .where(and(eq(expertMessages.chatId, chat.id), eq(expertMessages.role, "user")))
+      .limit(2);
+    await tx
+      .update(expertChats)
+      .set({
+        updatedAt: new Date(),
+        lastMessageAt: new Date(),
+        // The first message names the chat, until it is renamed.
+        ...(first.length === 1 && input.text.trim()
+          ? { title: input.text.trim().replace(/\s+/g, " ").slice(0, 80) }
+          : {}),
+      })
+      .where(eq(expertChats.id, chat.id));
+    const reply = await queueReply(c, tx, chat, draft!, choices);
+    return { sent, reply };
+  });
+  deps.jobs.kick();
   return c.json({ message: sent, reply }, 202);
 });
 
@@ -429,10 +504,10 @@ expertRoutes.get("/expert-chats/:id/stream", async (c) => {
   });
 });
 
-const Retry = Send.pick({ ai: true, imageAi: true, generateImage: true, aspectRatio: true }).partial({
-  generateImage: true,
-  aspectRatio: true,
-});
+const Retry = Send.pick({ ai: true, imageAi: true, generateImage: true, aspectRatio: true })
+  .partial({ generateImage: true, aspectRatio: true })
+  /** Draw only the image a reply failed to get, keeping its text (no text provider is called). */
+  .extend({ imageOnly: z.boolean().default(false) });
 doc({
   method: "POST",
   path: "/api/expert-chats/:id/retry",
@@ -442,6 +517,7 @@ doc({
 });
 expertRoutes.post("/expert-chats/:id/retry", async (c) => {
   const chat = await ownChat(c, uuidParam(c, "id"));
+  await settleReplies(c.get("deps").db, chat.id);
   if (chat.projectId) await projectAccess(c, chat.projectId, "generate");
   const input = await body(c, Retry);
   const deps = c.get("deps");
@@ -453,24 +529,75 @@ expertRoutes.post("/expert-chats/:id/retry", async (c) => {
     .limit(1);
   if (last?.role !== "assistant") throw badRequest("There is no reply to write again");
   if (last.status === "pending") throw conflict("The expert is still answering");
+  if (input.imageOnly) return retryImage(c, chat, last, input);
   const generateImage = input.generateImage ?? Boolean(last.options.generateImage);
   const choices = await replyChoices(c, input, generateImage);
   await assertChatRoom(c, chat, spends(choices, generateImage));
-  const [reply] = await deps.db
-    .update(expertMessages)
-    .set({
-      status: "pending",
-      content: "",
-      error: null,
-      images: [],
-      prompt: null,
-      options: { generateImage, aspectRatio: input.aspectRatio ?? last.options.aspectRatio ?? 1 },
-    })
-    .where(eq(expertMessages.id, last.id))
-    .returning();
-  void runExpertReply(deps, { chatId: chat.id, messageId: last.id, userId: user(c).id, ...choices });
+  const reply = await deps.db.transaction(async (tx) => {
+    await tx.select({ id: expertChats.id }).from(expertChats).where(eq(expertChats.id, chat.id)).for("update");
+    const [current] = await tx
+      .select()
+      .from(expertMessages)
+      .where(eq(expertMessages.chatId, chat.id))
+      .orderBy(desc(expertMessages.createdAt))
+      .limit(1);
+    if (current?.id !== last.id || current.status === "pending") throw conflict("The expert is still answering");
+    const [draft] = await tx
+      .update(expertMessages)
+      .set({
+        status: "pending",
+        content: "",
+        error: null,
+        images: [],
+        prompt: null,
+        options: { generateImage, aspectRatio: input.aspectRatio ?? last.options.aspectRatio ?? 1 },
+      })
+      .where(eq(expertMessages.id, last.id))
+      .returning();
+    return queueReply(c, tx, chat, draft!, choices);
+  });
+  deps.jobs.kick();
   return c.json({ reply }, 202);
 });
+
+/** A new image job for a finished reply whose image failed; the text, already paid for, stays as it is. */
+async function retryImage(
+  c: Parameters<typeof user>[0],
+  chat: typeof expertChats.$inferSelect,
+  last: typeof expertMessages.$inferSelect,
+  input: z.infer<typeof Retry>,
+) {
+  if (last.status !== "done" || !last.content || last.images.length || !last.options.imageError)
+    throw badRequest("Only a reply whose image failed can draw it again");
+  await checkImageChoice(c, input.imageAi);
+  await assertChatRoom(c, chat, true);
+  const deps = c.get("deps");
+  const imageAi = choiceOf(input.imageAi);
+  const allowOverBudget = chat.projectId ? await overBudgetAllowed(c, chat.projectId) : false;
+  const reply = await deps.db.transaction(async (tx) => {
+    await tx.select({ id: expertChats.id }).from(expertChats).where(eq(expertChats.id, chat.id)).for("update");
+    const [current] = await tx.select().from(expertMessages).where(eq(expertMessages.id, last.id)).for("update");
+    if (current?.status !== "done" || !current.options.imageError) throw conflict("The reply changed; reload the chat");
+    const job = await queueReplyImage(deps, tx, {
+      chat,
+      messageId: current.id,
+      userId: user(c).id,
+      imageAi,
+      prompt: current.options.imagePrompt ?? current.content.slice(0, 1500),
+      aspectRatio: input.aspectRatio ?? current.options.aspectRatio ?? 1,
+      allowOverBudget,
+    });
+    const { imageError: _gone, ...options } = current.options;
+    const [saved] = await tx
+      .update(expertMessages)
+      .set({ status: "pending", options: { ...options, jobId: job.id } })
+      .where(eq(expertMessages.id, current.id))
+      .returning();
+    return saved!;
+  });
+  deps.jobs.kick();
+  return c.json({ reply }, 202);
+}
 
 export const Answer = z
   .object({

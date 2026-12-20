@@ -7,6 +7,53 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-20
+
+Production snapshots, atomic budget reservations and queued expert replies, ported from a community fork by Sean Wu.
+Three migrations, `0055_job_cost_estimates`, `0056_production_snapshots` and `0057_ai_usage_audio_job_index`, run on
+start. Under a budget cap, a paid model with no configured rate is now refused: check Admin → Rates before upgrading
+if you use caps. The kokoro image moves to Python 3.12. Pull the new images and run `docker compose up -d`.
+
+### Added
+
+- **Production snapshots:** re-planning a chapter and bulk panel generation save the chapter's production first
+  (pages, panels, specs, outfits, lettering and its translations, narration, audio takes, comments). Pages and the
+  project overview can save and restore snapshots; one operation restores all its chapters in a single transaction
+  and saves the current state first, so a restore can be undone. Restoring is refused while the project has active
+  jobs or a running production, and over approved or locked content; re-planning over approved or locked content is
+  now refused too. A snapshot's artwork and audio are kept out of storage retention and permanent deletion; trashing
+  an old version still works, and restoring brings it back out of the trash. The newest 20 automatic operations are
+  kept per project; snapshots saved by hand stay until deleted. Migration `0056_production_snapshots`. Ported from a
+  community fork by Sean Wu.
+- **Deployment:** `BUN_REGISTRY`, `DEBIAN_MIRROR`, `PIP_INDEX_URL` and `TORCH_INDEX_URL` in `.env` point the image
+  builds (app, nginx, kokoro, whisper) at package mirrors, for networks that cannot reach npm, Debian or PyPI.
+  Bun's package cache persists between builds in a BuildKit cache mount. Defaults are unchanged. A failed torch or
+  requirements install now fails the kokoro build instead of producing an image without its packages. Ported from a
+  community fork by Sean Wu.
+
+### Changed
+
+- **Kokoro:** the image is built on Python 3.12 (was 3.11). Narration output is unchanged.
+
+### Fixed
+
+- **Expert chats:** replies and their images run as queue jobs (`expert_reply`, `expert_image`) instead of inside
+  the API process, so an API restart or deploy no longer interrupts a reply. *Retry image* draws only a failed
+  image and keeps the text; a cancelled or superseded job can never attach its image to the reply. Ported from a
+  community fork by Sean Wu.
+- **Budgets:** AI jobs reserve their estimated cost in the same transaction as their outbox row, so concurrent
+  requests share the remaining project and server budget instead of each passing the check against the same spend.
+  Reservations count settled usage once, are released on final states, and are renewed before each retry. With no
+  cap in force nothing is locked. Under a cap, a paid model with no configured rate is refused (422
+  `budget_price_required`). An owner's explicit project-budget override is kept; the server ceiling still applies.
+  Any queued paid job, not only batch jobs, now pauses before its provider call once a cap is reached, and paused
+  jobs can be retried (the paused original is cancelled); free jobs (no provider, local, manual or subscription)
+  still run. A cloud-voice segment refused by the cap fails with the budget message and can be voiced again later.
+  Migrations `0055_job_cost_estimates` and `0057_ai_usage_audio_job_index`. Ported from a community fork by Sean Wu.
+- **Worker:** a job cancelled in the moment between the worker reading it and claiming it is now finished as
+  cancelled, instead of staying `cancel_requested` forever. A queued job whose requester's account was disabled is
+  cancelled before it runs. Ported from a community fork by Sean Wu.
+
 ## [0.23.0] — 2026-12-05
 
 Idle containers no longer hold their full memory. No migrations. New settings, all optional:

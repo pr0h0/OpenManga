@@ -240,7 +240,7 @@ async function sweepUnsubmittedJobs(deps: WorkerDeps) {
     const batchId = sample.batchId!;
     try {
       // These skip the runner, so they take its budget gate here: a provider batch is paid for once submitted.
-      if (await pausedByBudget(deps, sample)) continue;
+      if ((await pausedByBudget(deps, sample)) !== false) continue;
       const run = sample.queue === "text-ai" ? textBatchSubmit : imageBatchSubmit;
       const out = await run(deps, { ...sample, input: { batchId } });
       submitted += out.submitted;

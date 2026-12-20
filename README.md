@@ -42,6 +42,7 @@ A self-hosted production tool for consistent AI-generated manhwa, manga, webtoon
 
 ## Features
 - **Production run**: one button on the project overview runs the whole pipeline — analysis, references, chapter plans, prompts, artwork, narration, audio, thumbnail, the video and its YouTube package — skipping whatever already exists, pausing for your review where you ask, and spending only up to the project's budget cap. Before it starts, the dialog prices what is left chapter by chapter (plans, prompts, panels, narration, references, thumbnail) with the chosen models and this server's own past usage, splits what runs now from what waits for a half-price batch, and shows the disk it will take and the budget left. The overview shows what is out of date from story to video, and **Update production** runs only those steps: a revised story is analysed again and shown as a list of changes to approve before anything is applied, existing chapters keep their pages, and a re-render re-encodes only the shots that changed. A run only reports success when the output is complete (every panel drawn, every chapter narrated and voiced, the video as long as its narration); otherwise it lists what is unresolved. The **Health** page says whether the project is ready to publish and links every blocking issue to where it is fixed.
+- **Production snapshots**: re-planning and bulk regeneration save the chapter production first. Pages and the project overview can save and restore snapshots, including artwork, lettering, narration, audio and comments. One operation restores all its affected chapters together and saves the current state first, so a restore can be undone.
 - **Presets and templates**: start a project from a production preset (a YouTube recap of 30 minutes, 1, 2 or 3 hours, manga chapters, webtoon episodes, economy draft) or from your own template saved from another project's setup.
 - **Channel profiles**: your channel's identity in one place: a default preset, target runtime, narrator voice and speed, pronunciation dictionary, image and batch policy, logo watermark and intro/outro cards, thumbnail headline side, YouTube title rules, description template and tags, and the export shape and resolution. New projects start from a profile, and *Re-apply profile* shows what would change before copying later edits in.
 - **Story coverage**: the Story page maps the applied story, part by part, to the chapters and scenes and lists the paragraphs left out, told twice, or given far more or less room (panels) than their weight, each linked to its source span and chapter, with every chapter's share of the story, panels and narration.
@@ -183,16 +184,16 @@ Prebuilt images are published to GHCR on tagged releases only, linux/amd64 (no b
 ```yaml
 # docker-compose.override.yml — compose merges this automatically
 services:
-  migrate: { image: "ghcr.io/pr0h0/openmanga-app:0.23.0", build: !reset null }
-  api: { image: "ghcr.io/pr0h0/openmanga-app:0.23.0" }
-  worker: { image: "ghcr.io/pr0h0/openmanga-app:0.23.0" }
-  mock-ai: { image: "ghcr.io/pr0h0/openmanga-app:0.23.0" }
-  nginx: { image: "ghcr.io/pr0h0/openmanga-nginx:0.23.0", build: !reset null }
-  kokoro: { image: "ghcr.io/pr0h0/openmanga-kokoro:0.23.0", build: !reset null }
-  whisper: { image: "ghcr.io/pr0h0/openmanga-whisper:0.23.0", build: !reset null }
+  migrate: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0", build: !reset null }
+  api: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0" }
+  worker: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0" }
+  mock-ai: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0" }
+  nginx: { image: "ghcr.io/pr0h0/openmanga-nginx:0.24.0", build: !reset null }
+  kokoro: { image: "ghcr.io/pr0h0/openmanga-kokoro:0.24.0", build: !reset null }
+  whisper: { image: "ghcr.io/pr0h0/openmanga-whisper:0.24.0", build: !reset null }
 ```
 Then `docker compose pull && docker compose up -d`. Use a version that exists as a release tag, and pin it rather
-than `latest` so an upgrade is something you choose (each release also carries its minor tag, here `0.22`). `!reset`
+than `latest` so an upgrade is something you choose (each release also carries its minor tag, here `0.24`). `!reset`
 needs Compose v2.24 or newer; on older versions drop the `build:` keys and run `docker compose up -d --no-build`.
 
 ## Local development

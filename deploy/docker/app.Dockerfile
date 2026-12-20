@@ -4,7 +4,11 @@ WORKDIR /app
 COPY package.json bun.lock tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN rm -rf apps/web/src apps/web/public && bun install --frozen-lockfile --production --ignore-scripts
+ARG BUN_REGISTRY=https://registry.npmjs.org
+RUN --mount=type=cache,id=open-manga-bun-cache,target=/root/.bun/install/cache,sharing=locked \
+    rm -rf apps/web/src apps/web/public \
+ && bun install --frozen-lockfile --production --ignore-scripts --registry "$BUN_REGISTRY" \
+    --cache-dir /root/.bun/install/cache
 # Two optional CLIs, each left out unless its build setting is true ("Sign in with ChatGPT" and the API-key
 # providers need neither):
 #   WITH_CLAUDE_CODE  Claude Code (~550 MB), run by "Claude subscription (Claude Code)" on a `claude setup-token`.
@@ -20,7 +24,9 @@ FROM oven/bun:1.4-debian AS runtime
 ARG WITH_CLAUDE_CODE=false
 ARG WITH_CODEX_CLI=false
 ENV NODE_ENV=production CLAUDE_CODE_CLI=$WITH_CLAUDE_CODE CODEX_CLI=$WITH_CODEX_CLI
-RUN apt-get update \
+ARG DEBIAN_MIRROR=http://deb.debian.org
+RUN sed -i "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
+ && apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core fonts-comic-neue tini ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && fc-cache -f

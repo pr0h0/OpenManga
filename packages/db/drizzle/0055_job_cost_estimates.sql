@@ -1,0 +1,2 @@
+ALTER TABLE "audio_jobs" ADD COLUMN "estimated_cost_usd" numeric(16, 8) DEFAULT '0' NOT NULL;--> statement-breakpoint
+ALTER TABLE "generation_jobs" ADD COLUMN "estimated_cost_usd" numeric(16, 8) DEFAULT '0' NOT NULL;

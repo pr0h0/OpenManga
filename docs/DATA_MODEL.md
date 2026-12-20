@@ -154,7 +154,8 @@ slot).
   the layout sketch sent with its generation (`docs/IMAGE_REFERENCES.md`).
 - `experts` (a user's own experts), `expert_chats` (a chat, its own copy of the system prompt, an optional
   project) and `expert_messages` (role, text, status `done|pending|awaiting_input|failed`, attached and generated
-  image asset ids, options such as `generateImage` and the reply's `imagePrompt`); see `docs/AI_PIPELINE.md`.
+  image asset ids, options such as `generateImage`, the reply's `imagePrompt` and `jobId`, the queue job currently
+  writing it); see `docs/AI_PIPELINE.md`.
 - `panel_specs` — versioned `PanelSpec` documents, unique per `(panel, version_number)`, authored by AI or user. A
   user's spec may add `direction` (directing controls: camera height, lens feel, depth of field, shot purpose, focus
   subject, and per figure the side shown, facing, eye-line, depth and what they hold); it is not part of the
@@ -250,11 +251,13 @@ range moves with its chapters; deleting a chapter leaves the range open on that 
 - `generation_jobs` — `kind` (`story_analysis`, `story_rewrite`, `chapter_plan`, `page_prompts`, `narration_text`,
   `character_reference`, `location_reference`, `prop_reference`, `style_reference`, `panel_generation`, `panel_edit`,
   `panel_check`, `cover`, `coverage_sheet`, `duplicate_scan`, `thumbnail`, `youtube_package`, `image_describe`, `narration_lint`, `narration_fix`, `audio_check`, `narration_import`, `story_coverage`, `image_batch_submit`, `text_batch_submit`,
-  `expert_extract`, `bible_extract`, `timeline_extract`, `lettering_translate`, `continuity_check`, `narration_retime`, `social_copy`), its project (null only for an `expert_extract` from a chat about no project, which only its
+  `expert_extract`, `expert_reply`, `expert_image`, `bible_extract`, `timeline_extract`, `lettering_translate`, `continuity_check`, `narration_retime`, `social_copy`), its project (null only for an expert job from a chat about no project, which only its
   owner can read), queue, priority, status, batch, target type/id, attempts and `max_attempts`, failure code/reason, provider/model,
   provider request id, template name/version, compiled prompt, prompt/reference/options hashes, parameters (including
   the run's `ai` choice), input, result, timings, `cancel_requested_at`, and `retried_by_job_id` — set when a retry
-  created a replacement, so a poller can tell a handled failure apart.
+  created a replacement, so a poller can tell a handled failure apart. `estimated_cost_usd` (also on `audio_jobs`,
+  migration `0055`) is the allowance held against budgets while the job is queued, running or submitted; recorded
+  usage reduces what is still held, and final and paused states release it.
 - `generation_inputs` — the exact asset and variant ids sent, with `role` (`target`, `mask`, `character_ref`,
   `location_ref`, `prop_ref`, `style_ref`, `layout_guide`, `previous_panel`), order, label, sent dimensions and derivative metadata.
   `generation_outputs` — produced assets with an `activated` flag.
@@ -273,7 +276,8 @@ range moves with its chapters; deleting a chapter leaves the range open on that 
   job. `exports` holds the produced file asset, its name and `expires_at` (30 days after it was made). Deleting an
   export removes its job row and file at once.
 - `ai_usage` — provider, model, operation, request id, token counts (text in/out, image in/out, cached), billable
-  `images`, `characters` and `video_seconds`, raw usage JSON, the rate snapshot used, estimated cost, latency, success, metadata.
+  `images`, `characters` and `video_seconds`, raw usage JSON, the rate snapshot used, estimated cost, latency, success, metadata
+  (a cloud-voice row carries `audioJobId` there, indexed by `ai_usage_audio_job_idx`, migration `0057`).
 - `provider_rate_snapshots` — editable per-model rates with effective dates: text in/out and cached input and image
   in/out in USD per 1M tokens, plus `image_unit_rate` in USD per generated image for providers that bill a flat price
   per image, `character_rate` in USD per 1M characters for speech providers and `video_second_rate` in USD per second
@@ -359,3 +363,12 @@ narration lines by page and panel; audio by segment and asset; panels by scene.
 format: references and a manifest of assets by id, never raw database rows. The story bible travels in `bible`
 (facts and states with chapters, characters and outfits by ref); a package written before it imports with none. It backs the `zip_package`,
 `project_json` and `project_import` kinds.
+
+## Production snapshots (`snapshots.ts`, migration `0056`)
+
+- `chapter_snapshots` — a versioned chapter-production document (`data`), its page/panel counts, `reason`
+  (`manual`, `before_replan`, `before_bulk_generation`, `before_restore`), label, creator and operation `group_id`.
+  A group may span several chapters and is restored atomically. Automatic groups beyond the newest 20 per project
+  are deleted when a new one is saved.
+- `snapshot_assets` — the artwork, guides and audio each snapshot needs. Retention, the trash purge and hard deletion
+  skip linked files; deleting the snapshot releases them.

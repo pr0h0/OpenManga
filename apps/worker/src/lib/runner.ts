@@ -1,8 +1,28 @@
 import { StructuredOutputError, type TextCallRecord } from "@openmanga/ai-text";
-import { and, asc, eq, generationJobs, generationOutputs, panels, projectMembers, projects, sql } from "@openmanga/db";
+import {
+  and,
+  asc,
+  eq,
+  generationJobs,
+  generationOutputs,
+  panels,
+  projectMembers,
+  projects,
+  sql,
+  users,
+} from "@openmanga/db";
 import { ProviderError, policyCategories } from "@openmanga/domain";
 import { DelayedError, type Job, UnrecoverableError } from "@openmanga/queue";
-import { instanceBudget, instanceBudgetReason, projectBudget, recordError } from "@openmanga/services";
+import {
+  BudgetReservationError,
+  instanceBudget,
+  instanceBudgetReason,
+  isFreeJob,
+  projectBudget,
+  recordError,
+  renewGenerationBudget,
+  SnapshotError,
+} from "@openmanga/services";
 import type { WorkerDeps } from "../context.ts";
 import {
   answersBeforeFailure,
@@ -41,6 +61,7 @@ export function userFacingError(e: unknown): { code: string; message: string } {
   if (e instanceof ProviderError)
     return { code: e.code, message: `${e.userMessage}${e.requestId ? ` (request ${e.requestId})` : ""}` };
   if (e instanceof JobCancelledError) return { code: "cancelled", message: "Cancelled" };
+  if (e instanceof SnapshotError) return { code: "invalid_input", message: e.message };
   if (e instanceof Error && e.name === "InputError") return { code: "invalid_input", message: e.message };
   return { code: "internal", message: "Unexpected processing error. The details were logged for administrators." };
 }
@@ -160,7 +181,9 @@ export async function runGenerationJob(
   }
 
   if (await noLongerAllowed(deps, job)) {
-    log.info("job's project was trashed or its requester lost access; cancelling it", { kind: job.kind });
+    log.info("job's requester was disabled or lost access, or its project was trashed; cancelling it", {
+      kind: job.kind,
+    });
     await finishCancelled(deps, job);
     return;
   }
@@ -192,6 +215,14 @@ export async function runGenerationJob(
     )
     .returning();
   if (!started) {
+    // Cancellation can land between the read above and this claim. No runner took it if the attempt count is
+    // unchanged: finish that cancellation instead of leaving a cancel_requested row on a completed queue job.
+    // A higher count belongs to another runner, which must finish its own in-flight cancellation.
+    const [current] = await deps.db.select().from(generationJobs).where(eq(generationJobs.id, jobId));
+    if (current?.status === "cancel_requested" && current.attempts === job.attempts) {
+      await finishCancelled(deps, current);
+      return;
+    }
     log.info("another runner claimed this job first; not running it twice", { kind: job.kind });
     return;
   }
@@ -387,12 +418,14 @@ export async function runGenerationJob(
 }
 
 /**
- * The budget gate for batch work: a batch job pauses its whole batch instead of running once the server's monthly
- * ceiling is reached, or its project's budget is, unless the person who started it confirmed going over the
- * project's. Nobody confirms past the server's ceiling. Returns whether it paused.
+ * The budget gate before a provider call: a paid job pauses (with its whole batch, if it has one) instead of running
+ * once the server's monthly ceiling is reached, or its project's budget is, unless the person who started it
+ * confirmed going over the project's; otherwise it renews its reservation for this attempt. Nobody confirms past the
+ * server's ceiling. Returns true when it paused, false when the job is within budget and may go ahead, and null
+ * when the job changed meanwhile, so it must not be submitted now.
  */
-export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
-  if (!job.batchId) return false;
+export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob): Promise<boolean | null> {
+  if (isFreeJob(deps.config, job)) return false;
   const server = await instanceBudget(deps.db, deps.config.INSTANCE_BUDGET_USD_MONTHLY);
   let reason = server.exceeded ? instanceBudgetReason(server) : null;
   let budget: Record<string, unknown> = server;
@@ -403,15 +436,30 @@ export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
       reason = `project budget of $${project.limitUsd!.toFixed(2)} reached ($${project.spentUsd.toFixed(2)} spent)`;
     budget = project;
   }
-  if (!reason) return false;
+  if (!reason) {
+    // Each attempt holds its own allowance: a retry reserves the next call on top of what earlier attempts spent.
+    try {
+      await deps.db.transaction((tx) => renewGenerationBudget(tx, deps.config, job));
+      return false;
+    } catch (e) {
+      if (!(e instanceof BudgetReservationError)) throw e;
+      reason = e.message;
+      budget = { details: e.details };
+    }
+  }
   const [paused] = await deps.db
     .update(generationJobs)
     .set({ status: "paused", failureReason: `Paused: ${reason}` })
-    .where(eq(generationJobs.id, job.id))
+    // Only from the status that was read: a cancellation that landed meanwhile wins.
+    .where(and(eq(generationJobs.id, job.id), eq(generationJobs.status, job.status)))
     .returning();
+  // The row changed under us: null, not false, so no caller reads it as "the budget is fine". The runner falls
+  // through to its claim, which fails on the same status check and finishes a cancel_requested job; the batch sweep
+  // skips the batch this round.
+  if (!paused) return null;
   await publishJob(deps, paused);
-  await deps.jobs.pauseBatch(job.batchId, reason);
-  deps.logger.warn("batch paused by budget", { batchId: job.batchId, jobId: job.id, ...budget });
+  if (job.batchId) await deps.jobs.pauseBatch(job.batchId, reason);
+  deps.logger.warn("job paused by budget", { batchId: job.batchId, jobId: job.id, ...budget });
   return true;
 }
 
@@ -440,10 +488,15 @@ async function overFairShare(deps: WorkerDeps, job: GenerationJob, queue: string
 }
 
 /**
- * Jobs are authorized when queued and still have to be when they run: a trashed project is frozen, and someone
- * removed from it (or made a viewer) no longer acts in it, however long their job waited.
+ * Jobs are authorized when queued and still have to be when they run: a disabled account acts nowhere, a trashed
+ * project is frozen, and someone removed from it (or made a viewer) no longer acts in it, however long their job
+ * waited.
  */
 async function noLongerAllowed(deps: WorkerDeps, job: GenerationJob) {
+  if (job.userId) {
+    const [account] = await deps.db.select({ status: users.status }).from(users).where(eq(users.id, job.userId));
+    if (account?.status !== "active") return true;
+  }
   if (!job.projectId) return false;
   const [p] = await deps.db
     .select({ deletedAt: projects.deletedAt, ownerUserId: projects.ownerUserId })

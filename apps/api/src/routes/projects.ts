@@ -3,6 +3,7 @@ import {
   assets,
   assetVariants,
   auditEvents,
+  chapterSnapshots,
   chapters,
   characterAliases,
   characters,
@@ -630,7 +631,12 @@ projectRoutes.delete("/:projectId", async (c) => {
     .from(assetVariants)
     .innerJoin(assets, eq(assets.id, assetVariants.assetId))
     .where(eq(assets.projectId, p.id));
-  await deps.db.delete(projects).where(eq(projects.id, p.id));
+  // Snapshots first: snapshot_assets holds assets with a plain foreign key, and Postgres checks it before the
+  // project's cascade reaches snapshot_assets, so deleting only the project fails.
+  await deps.db.transaction(async (tx) => {
+    await tx.delete(chapterSnapshots).where(eq(chapterSnapshots.projectId, p.id));
+    await tx.delete(projects).where(eq(projects.id, p.id));
+  });
   for (const { key } of [...files, ...derivatives]) await deps.assets.storage.delete(key).catch(() => {});
   await recordAudit(deps.db, {
     userId: user(c).id,
