@@ -157,7 +157,8 @@ The run is advanced **in the API process**: `POST /api/projects/:projectId/produ
 `POST /api/production-runs/:id/continue` advance it at once, and `server.ts` calls `tickProductionRuns` every 10 s for
 every run in `running`. Each pass finishes steps whose generation, audio or export jobs are done, starts the next,
 and stops at a review step (`waiting`), a job still in flight, a failure (`failed`), or a 402 from the budget
-(`paused`, so raising the cap and continuing picks up at the same step). A step looks only at what exists
+or one of its jobs paused by the worker at the budget (`paused` in both cases, so raising the cap and continuing
+picks up at the same step; continuing re-queues the paused jobs under the same ids). A step looks only at what exists
 (`onlyMissing`, chapters without pages, and so on), so a restarted API resumes where the row stood. Concurrent
 passes on one run are prevented by a **lease on the row**: a pass claims it atomically
 (`UPDATE … SET lease_owner = $me, lease_until = now() + 2 min WHERE status = 'running' AND (lease_until IS NULL OR

@@ -13,6 +13,7 @@ import {
   lt,
   outbox,
   projects,
+  type SQL,
   sql,
 } from "@openmanga/db";
 import { hashOf } from "@openmanga/domain";
@@ -435,7 +436,16 @@ export class JobService {
   }
 
   /** Re-queue paused jobs of a batch by re-arming their outbox rows (same job id, so no duplicates). */
-  async resumeBatch(batchId: string, opts: { allowOverBudget?: boolean } = {}) {
+  resumeBatch(batchId: string, opts: { allowOverBudget?: boolean } = {}) {
+    return this.resumePaused(eq(generationJobs.batchId, batchId), opts);
+  }
+
+  /** Re-queue these paused jobs under the same ids: a production run waits on exactly those ids. */
+  resumeJobs(jobIds: string[]) {
+    return jobIds.length ? this.resumePaused(inArray(generationJobs.id, jobIds)) : Promise.resolve(0);
+  }
+
+  private async resumePaused(which: SQL, opts: { allowOverBudget?: boolean } = {}) {
     const rows = await this.db
       .update(generationJobs)
       .set({
@@ -448,7 +458,7 @@ export class JobService {
           ? { parameters: sql`${generationJobs.parameters} || '{"allowOverBudget":true}'::jsonb` }
           : {}),
       })
-      .where(and(eq(generationJobs.batchId, batchId), eq(generationJobs.status, "paused")))
+      .where(and(which, eq(generationJobs.status, "paused")))
       .returning();
     for (const job of rows) {
       // A batch-mode job must not be put back on its own queue: that runs it interactively, at twice the price
@@ -622,7 +632,9 @@ export class JobService {
         model: job.model,
         // A retry is a fresh run, so answers pasted into the old one do not come with it: replaying them would
         // re-apply exactly what the user may have cancelled to get away from.
-        parameters: { ...withoutKey(job.parameters, "manualAnswers"), retryOf: job.id },
+        // Nor does the original requester's over-budget confirmation: createGenerationJob adds it back only when
+        // the person retrying may confirm and did.
+        parameters: { ...withoutKey(withoutKey(job.parameters, "manualAnswers"), "allowOverBudget"), retryOf: job.id },
         input: job.input,
         inputs: inputs
           .sort((a, b) => a.order - b.order)

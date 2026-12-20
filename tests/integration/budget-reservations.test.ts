@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { eq, generationJobs, outbox, providerRateSnapshots } from "@openmanga/db";
+import { eq, generationJobs, outbox, productionRuns, providerRateSnapshots } from "@openmanga/db";
 import type { Job } from "@openmanga/queue";
 import {
   BudgetReservationError,
@@ -9,6 +9,7 @@ import {
   renewGenerationBudget,
   withBudgetAuthorization,
 } from "@openmanga/services";
+import { advanceRun } from "../../apps/api/src/lib/production.ts";
 import { pausedByBudget, runGenerationJob } from "../../apps/worker/src/lib/runner.ts";
 import { startHarness, type TestClient } from "./harness.ts";
 
@@ -283,6 +284,40 @@ test("a free job with no provider still runs once the cap is reached", async () 
     return {};
   });
   expect(called).toBe(true);
+});
+
+test("a retry by someone else does not inherit the requester's over-budget confirmation", async () => {
+  const id = await project(0.5);
+  const job = await withBudgetAuthorization(userId, true, () => create(service(), id));
+  expect(job.parameters.allowOverBudget).toBe(true);
+  await h.deps.db.update(generationJobs).set({ status: "failed" }).where(eq(generationJobs.id, job.id));
+  const other = crypto.randomUUID();
+  await expect(service().retryGeneration(job.id, other)).rejects.toMatchObject({ code: "budget_exceeded" });
+});
+
+test("a production run waiting on a budget-paused job pauses, and continuing re-queues the same job", async () => {
+  const id = await project();
+  const job = await create(service(), id);
+  await h.deps.db
+    .update(generationJobs)
+    .set({ status: "paused", failureReason: "Paused: project budget reached" })
+    .where(eq(generationJobs.id, job.id));
+  const [run] = await h.deps.db
+    .insert(productionRuns)
+    .values({
+      projectId: id,
+      userId,
+      steps: [{ key: "art", status: "running", jobIds: [job.id] }],
+      options: { reviewGates: false, preparePrompts: false, render: false, youtube: false },
+    })
+    .returning();
+  await advanceRun(h.deps, run!.id);
+  const [stopped] = await h.deps.db.select().from(productionRuns).where(eq(productionRuns.id, run!.id));
+  expect(stopped).toMatchObject({ status: "paused", reason: "Paused: project budget reached" });
+  await client.post(`/api/production-runs/${run!.id}/continue`, {});
+  const [requeued] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
+  expect(requeued!.status).toBe("queued");
+  await h.deps.db.update(productionRuns).set({ status: "cancelled" }).where(eq(productionRuns.id, run!.id));
 });
 
 test("unpriced paid models are refused under a cap and the transaction rolls back", async () => {
