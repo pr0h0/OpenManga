@@ -198,6 +198,12 @@ expertRoutes.get("/expert-chats/:id", async (c) => {
     const job = jobs.find((j) => j.id === m.options.jobId);
     if (job && (job.status === "failed" || job.status === "cancelled" || job.status === "paused")) {
       const error = job.failureReason ?? "The reply was cancelled. Retry it.";
+      // A budget-paused job is given up here, so it cannot run later beside the retry the user is offered.
+      if (job.status === "paused")
+        await db
+          .update(generationJobs)
+          .set({ status: "cancelled", finishedAt: new Date() })
+          .where(and(eq(generationJobs.id, job.id), eq(generationJobs.status, "paused")));
       await db
         .update(expertMessages)
         .set(

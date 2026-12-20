@@ -590,10 +590,21 @@ export class JobService {
     // paying for the same image twice (the second waits on the row lock, then matches nothing), and a replacement
     // that cannot be created rolls the claim back with it, so the job stays retryable.
     const created = await this.db.transaction(async (tx) => {
+      // A paused original is closed with the claim: left paused, resuming its batch would run it next to its retry.
+      const replaced =
+        job.status === "paused"
+          ? { status: "cancelled" as const, finishedAt: new Date(), failureReason: "Replaced by a retry" }
+          : {};
       const claimed = await tx
         .update(generationJobs)
-        .set({ retriedByJobId: RETRY_CLAIMED })
-        .where(and(eq(generationJobs.id, jobId), isNull(generationJobs.retriedByJobId)))
+        .set({ retriedByJobId: RETRY_CLAIMED, ...replaced })
+        .where(
+          and(
+            eq(generationJobs.id, jobId),
+            eq(generationJobs.status, job.status),
+            isNull(generationJobs.retriedByJobId),
+          ),
+        )
         .returning({ id: generationJobs.id });
       if (!claimed.length) return null;
       const row = await this.createGenerationJob(tx, {

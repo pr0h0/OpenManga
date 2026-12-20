@@ -180,6 +180,12 @@ test("a single queued job pauses before its provider call when the cap is reduce
   const [paused] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
   expect(paused!.status).toBe("paused");
   expect((await projectBudget(h.deps.db, id)).reservedUsd).toBe(0);
+  // Retrying it closes the original, so resuming its batch cannot run it beside the retry.
+  await client.patch(`/api/projects/${id}`, { settings: { budgetUsd: 5 } });
+  const retry = await service().retryGeneration(job.id, userId);
+  expect(retry).not.toBeNull();
+  const [original] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
+  expect(original!.status).toBe("cancelled");
 });
 
 test("a free job with no provider still runs once the cap is reached", async () => {
