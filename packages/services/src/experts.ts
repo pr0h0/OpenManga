@@ -113,7 +113,7 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const HISTORY_MESSAGES = 40;
 /** Images sent with the conversation: the most recent ones, since each costs input tokens on every reply. */
 const HISTORY_IMAGES = 4;
-/** A reply still pending after this long was cut off (the server restarted mid-reply) and is shown as failed. */
+/** A reply from an older release (no queue job) still pending after this long was cut off, and is shown as failed. */
 export const STALE_REPLY_MS = 20 * 60_000;
 
 /**
@@ -277,9 +277,9 @@ async function buildConversation(deps: ExpertDeps, run: ReplyRun) {
 }
 
 /**
- * Writes one reply. Runs after the request that asked for it has returned, so the browser never waits on a model
- * (a reasoning model can think for minutes, longer than a proxy holds a request open); the page polls the chat.
- * Every outcome lands on the message: done, failed with the reason, or waiting for a pasted answer.
+ * Writes one reply, as an `expert_reply` queue job in the worker, so the browser never waits on a model (a reasoning
+ * model can think for minutes, longer than a proxy holds a request open) and a deploy does not cut it off; the page
+ * polls the chat. A failed or cancelled job is moved onto its message when the chat is next read or acted on.
  */
 export async function runExpertReply(deps: ExpertDeps, run: ReplyRun) {
   const [existing] = await deps.db.select().from(expertMessages).where(eq(expertMessages.id, run.messageId));
@@ -329,8 +329,8 @@ export async function runExpertReply(deps: ExpertDeps, run: ReplyRun) {
 }
 
 /**
- * Stores a reply's text (from a provider or pasted), then draws its image when one was asked for. The text is saved
- * first, so a failed image never loses the answer; the image error is kept beside it instead.
+ * Stores a reply's text (from a provider or pasted), then queues its `expert_image` job when one was asked for. The
+ * text is saved first, so an image that cannot be queued never loses the answer; `imageError` is kept beside it.
  */
 export async function finishReply(
   deps: ExpertDeps,

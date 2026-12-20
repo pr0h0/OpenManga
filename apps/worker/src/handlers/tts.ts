@@ -115,14 +115,23 @@ export async function processTts(deps: WorkerDeps, bullJob: Job) {
   try {
     await deps.db.transaction((tx) => renewAudioBudget(tx, deps.config, job));
   } catch (e) {
-    if (!(e instanceof BudgetReservationError)) throw e;
     // Failed, not paused: no route resumes or cancels a paused audio job, and one would block snapshot restores.
-    // Voicing the segment again once the budget allows queues a fresh job.
+    // Voicing the segment again once the budget allows queues a fresh job. Any other error (the voice credential
+    // was deleted, a database error) fails it too, rather than leaving it processing.
+    const budget = e instanceof BudgetReservationError;
+    const { code, message } = budget ? { code: e.code, message: e.message } : userFacingError(e);
     await deps.db
       .update(audioJobs)
-      .set({ status: "failed", failureCode: e.code, failureReason: e.message, finishedAt: new Date() })
+      .set({ status: "failed", failureCode: code, failureReason: message, finishedAt: new Date() })
       .where(eq(audioJobs.id, id));
-    await publish("failed", e.message);
+    await publish("failed", message);
+    if (!budget) {
+      deps.logger.error("audio budget renewal failed", {
+        audioJobId: id,
+        error: e instanceof Error ? e.message : String(e),
+      });
+      throw new UnrecoverableError(message);
+    }
     return;
   }
 
