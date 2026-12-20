@@ -421,9 +421,10 @@ export async function runGenerationJob(
  * The budget gate before a provider call: a paid job pauses (with its whole batch, if it has one) instead of running
  * once the server's monthly ceiling is reached, or its project's budget is, unless the person who started it
  * confirmed going over the project's; otherwise it renews its reservation for this attempt. Nobody confirms past the
- * server's ceiling. Returns whether it paused.
+ * server's ceiling. Returns true when it paused, false when the job is within budget and may go ahead, and null
+ * when the job changed meanwhile, so it must not be submitted now.
  */
-export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
+export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob): Promise<boolean | null> {
   if (isFreeJob(deps.config, job)) return false;
   const server = await instanceBudget(deps.db, deps.config.INSTANCE_BUDGET_USD_MONTHLY);
   let reason = server.exceeded ? instanceBudgetReason(server) : null;
@@ -449,8 +450,13 @@ export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
   const [paused] = await deps.db
     .update(generationJobs)
     .set({ status: "paused", failureReason: `Paused: ${reason}` })
-    .where(eq(generationJobs.id, job.id))
+    // Only from the status that was read: a cancellation that landed meanwhile wins.
+    .where(and(eq(generationJobs.id, job.id), eq(generationJobs.status, job.status)))
     .returning();
+  // The row changed under us: null, not false, so no caller reads it as "the budget is fine". The runner falls
+  // through to its claim, which fails on the same status check and finishes a cancel_requested job; the batch sweep
+  // skips the batch this round.
+  if (!paused) return null;
   await publishJob(deps, paused);
   if (job.batchId) await deps.jobs.pauseBatch(job.batchId, reason);
   deps.logger.warn("job paused by budget", { batchId: job.batchId, jobId: job.id, ...budget });

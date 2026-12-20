@@ -22,7 +22,7 @@ export function SnapshotsButton({ projectId, chapterId }: { projectId: string; c
   const [deleting, setDeleting] = useState<Group | null>(null);
   const qc = useQueryClient();
   const role = useProject().data?.role;
-  const canEdit = role === "owner" || role === "editor" || role === "admin";
+  const canEdit = role === "owner" || role === "editor";
   const canManage = role === "owner" || role === "admin";
   const key = ["snapshots", projectId];
   const history = useQuery({
@@ -129,8 +129,8 @@ export function SnapshotsButton({ projectId, chapterId }: { projectId: string; c
         onConfirm={() => restoring && restore.mutate(restoring.id)}
       >
         This restores all {restoring?.chapters.length} chapters in “{restoring?.label}”, including artwork, lettering,
-        narration and comments. Your current production is saved first so this can be undone. Approved or locked content
-        stays protected.
+        narration and comments. Your current production is saved first so this can be undone. A chapter with approved or
+        locked pages or panels cannot be restored until they are unlocked.
         {restore.error && <ErrorBox error={restore.error} />}
       </ConfirmDialog>
       <ConfirmDialog
