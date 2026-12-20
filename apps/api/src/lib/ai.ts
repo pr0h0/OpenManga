@@ -125,7 +125,7 @@ export async function assertServerBudget(c: Context<AppEnv>, extraUsd = 0) {
       "instance_budget_exceeded",
       server.exceeded
         ? `No new AI work: ${instanceBudgetReason(server)}. An administrator can raise it in Admin → Usage; it resets on the 1st (UTC).`
-        : `This would pass this server's monthly AI budget of $${server.limitUsd.toFixed(2)} ($${server.spentUsd.toFixed(2)} spent this month, ~$${extraUsd.toFixed(2)} more requested). An administrator can raise it in Admin → Usage.`,
+        : `This would pass this server's monthly AI budget of $${server.limitUsd.toFixed(2)} ($${server.spentUsd.toFixed(2)} spent this month${server.reservedUsd ? `, $${server.reservedUsd.toFixed(2)} held by queued jobs` : ""}, ~$${extraUsd.toFixed(2)} more requested). An administrator can raise it in Admin → Usage.`,
       server,
     );
   return server;
@@ -176,7 +176,7 @@ export async function assertBudget(c: Context<AppEnv>, projectId: string, extraU
     throw new ApiError(
       402,
       "budget_exceeded",
-      `This project's AI budget of $${b.limitUsd.toFixed(2)} ${b.exceeded ? "is used up" : "would be exceeded"} ($${b.spentUsd.toFixed(2)} spent${extraUsd ? `, ~$${extraUsd.toFixed(2)} more requested` : ""}${b.unpricedCalls ? `, ${b.unpricedCalls} call${b.unpricedCalls === 1 ? "" : "s"} could not be priced` : ""}). ${c.req.header("x-allow-over-budget") === "1" ? "Only the project's owner can raise it or go over it." : "Raise it in Project settings or confirm to go over."}`,
+      `This project's AI budget of $${b.limitUsd.toFixed(2)} ${b.exceeded ? "is used up" : "would be exceeded"} ($${b.spentUsd.toFixed(2)} spent${b.reservedUsd ? `, $${b.reservedUsd.toFixed(2)} held by queued jobs` : ""}${extraUsd ? `, ~$${extraUsd.toFixed(2)} more requested` : ""}${b.unpricedCalls ? `, ${b.unpricedCalls} call${b.unpricedCalls === 1 ? "" : "s"} could not be priced` : ""}). ${c.req.header("x-allow-over-budget") === "1" ? "Only the project's owner can raise it or go over it." : "Raise it in Project settings or confirm to go over."}`,
       b,
     );
   return b;
