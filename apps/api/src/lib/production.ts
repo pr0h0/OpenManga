@@ -480,7 +480,7 @@ function prev(x: Ctx, key: string) {
 const FINAL = ["completed", "failed", "cancelled"];
 
 /** Whether the step's work is finished: "running" to keep waiting, "done", or a failure message. */
-async function check(x: Ctx): Promise<"running" | "done" | { failed: string }> {
+async function check(x: Ctx): Promise<"running" | "done" | { failed: string } | { paused: string }> {
   const s = x.step;
   if (s.key === "audio") {
     const [r] = await x.deps.db.execute<{ busy: number }>(sql`
@@ -536,6 +536,10 @@ async function check(x: Ctx): Promise<"running" | "done" | { failed: string }> {
     .select({ status: generationJobs.status, reason: generationJobs.failureReason })
     .from(generationJobs)
     .where(inArray(generationJobs.id, s.jobIds));
+  // A paused job (budget cap, provider key or quota, or paused by a user) waits for nothing on its own: the run
+  // pauses with it, and continuing re-queues it.
+  const paused = jobs.find((j) => j.status === "paused");
+  if (paused) return { paused: paused.reason ?? "A job is paused" };
   if (jobs.some((j) => !FINAL.includes(j.status))) return "running";
   const failed = jobs.filter((j) => j.status !== "completed");
   // Analysis and planning are what everything after them stands on; elsewhere a few failures are noted and left
@@ -774,6 +778,10 @@ export async function advanceRun(deps: Deps, runId: string, owner = `${PROCESS_I
         if (r === "running") {
           // Waiting can still change the step (the audio step queuing what it missed); keep that.
           if (JSON.stringify(step) !== before) await save({});
+          return;
+        }
+        if (typeof r === "object" && "paused" in r) {
+          await save({ status: "paused", reason: r.paused });
           return;
         }
         if (typeof r === "object") {
