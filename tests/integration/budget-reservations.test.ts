@@ -180,6 +180,45 @@ test("a single queued job pauses before its provider call when the cap is reduce
   const [paused] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
   expect(paused!.status).toBe("paused");
   expect((await projectBudget(h.deps.db, id)).reservedUsd).toBe(0);
+  // Retrying it closes the original, so resuming its batch cannot run it beside the retry.
+  await client.patch(`/api/projects/${id}`, { settings: { budgetUsd: 5 } });
+  const retry = await service().retryGeneration(job.id, userId);
+  expect(retry).not.toBeNull();
+  const [original] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
+  expect(original!.status).toBe("cancelled");
+});
+
+test("a free job with no provider still runs once the cap is reached", async () => {
+  const id = await project(0.5);
+  h.deps.usage.invalidate();
+  await h.deps.usage.record({
+    provider: "openai",
+    model: "reservation-test",
+    operation: "test",
+    projectId: id,
+    textInputTokens: 1_000_000,
+    cachedInputTokens: 1_000_000,
+  });
+  expect((await projectBudget(h.deps.db, id)).exceeded).toBe(true);
+  const job = await h.deps.db.transaction((tx) =>
+    service().createGenerationJob(
+      tx,
+      { projectId: id, userId, kind: "duplicate_scan", priority: 1, targetType: "budget_fixture" },
+      { enqueue: false },
+    ),
+  );
+  let called = false;
+  const bull = {
+    data: { jobId: job.id },
+    opts: { attempts: 1 },
+    attemptsMade: 0,
+    queueName: "image-generation",
+  } as unknown as Job;
+  await runGenerationJob({ ...h.workerDeps, config: { ...h.config, AI_MOCK_MODE: false } }, bull, async () => {
+    called = true;
+    return {};
+  });
+  expect(called).toBe(true);
 });
 
 test("unpriced paid models are refused under a cap and the transaction rolls back", async () => {

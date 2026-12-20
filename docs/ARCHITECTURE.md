@@ -118,7 +118,9 @@ lock serializes reservations across projects and API replicas; with no cap the e
 each job, in one SQL statement. Final, cancelled and paused jobs release their allowance; the worker renews it before
 every attempt (`pausedByBudget`). Costs use the configured rate snapshots and the planner's unit estimates, so the
 provider's bill can still differ. Paid models without a rate cannot run under a cap. Local, manual, mock and
-subscription adapters hold nothing.
+subscription adapters, and jobs with no provider, hold nothing and are never paused (`isFreeJob`). A cloud-voice job
+the cap refuses at run time fails rather than pausing, since audio jobs have no resume. Usage recorded for an audio
+job is found through the `ai_usage_audio_job_idx` expression index on `metadata->>'audioJobId'` (migration `0057`).
 
 The browser's explicit project-budget confirmation (`x-allow-over-budget: 1`) is carried through an async request
 context to every job the request creates and verified against the project's owner or an administrator before it is

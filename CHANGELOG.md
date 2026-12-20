@@ -10,9 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.24.0] — 2026-12-20
 
 Production snapshots, atomic budget reservations and queued expert replies, ported from a community fork by Sean Wu.
-Two migrations, `0055_job_cost_estimates` and `0056_production_snapshots`, run on start. Under a budget cap, a paid
-model with no configured rate is now refused: check Admin → Rates before upgrading if you use caps. The kokoro
-image moves to Python 3.12. Pull the new images and run `docker compose up -d`.
+Three migrations, `0055_job_cost_estimates`, `0056_production_snapshots` and `0057_ai_usage_audio_job_index`, run on
+start. Under a budget cap, a paid model with no configured rate is now refused: check Admin → Rates before upgrading
+if you use caps. The kokoro image moves to Python 3.12. Pull the new images and run `docker compose up -d`.
 
 ### Added
 
@@ -47,7 +47,9 @@ image moves to Python 3.12. Pull the new images and run `docker compose up -d`.
   cap in force nothing is locked. Under a cap, a paid model with no configured rate is refused (422
   `budget_price_required`). An owner's explicit project-budget override is kept; the server ceiling still applies.
   Any queued paid job, not only batch jobs, now pauses before its provider call once a cap is reached, and paused
-  jobs can be retried. Migration `0055_job_cost_estimates`. Ported from a community fork by Sean Wu.
+  jobs can be retried (the paused original is cancelled); free jobs (no provider, local, manual or subscription)
+  still run. A cloud-voice segment refused by the cap fails with the budget message and can be voiced again later.
+  Migrations `0055_job_cost_estimates` and `0057_ai_usage_audio_job_index`. Ported from a community fork by Sean Wu.
 - **Worker:** a job cancelled in the moment between the worker reading it and claiming it is now finished as
   cancelled, instead of staying `cancel_requested` forever. A queued job whose requester's account was disabled is
   cancelled before it runs. Ported from a community fork by Sean Wu.
