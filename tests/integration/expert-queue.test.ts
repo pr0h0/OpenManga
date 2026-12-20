@@ -137,6 +137,23 @@ test("a failed reply is shown clearly and its retry owns a new queue job", async
   expect((await settled(client, id)).status).toBe("awaiting_input");
 });
 
+test("a reply whose job failed can be retried without reading the chat first", async () => {
+  // Agents call retry directly; the failed job must be settled onto its message there too.
+  const id = await chat();
+  const first = await send(id, { text: "[[mock:auth]] Refuse this" });
+  await waitFor(
+    async () => {
+      const [job] = await h.deps.db
+        .select()
+        .from(generationJobs)
+        .where(eq(generationJobs.id, first.reply.options.jobId));
+      return job?.status === "failed" ? job : null;
+    },
+    { label: "reply job failed" },
+  );
+  await client.post(`/api/expert-chats/${id}/retry`, { ai: { manual: true } }, 202);
+});
+
 test("cancellation between the initial read and claim finishes without calling the provider", async () => {
   const userId = (await client.get<{ user: { id: string } }>("/api/auth/me")).user.id;
   const job = await h.deps.db.transaction((tx) =>

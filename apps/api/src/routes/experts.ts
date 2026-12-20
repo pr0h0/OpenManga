@@ -184,14 +184,15 @@ expertRoutes.post("/expert-chats", async (c) => {
   return c.json({ chat }, 201);
 });
 
-doc({ method: "GET", path: "/api/expert-chats/:id", summary: "A chat and all its messages", tag: "experts" });
-expertRoutes.get("/expert-chats/:id", async (c) => {
-  const chat = await ownChat(c, uuidParam(c, "id"));
-  const { db } = c.get("deps");
+/**
+ * Moves pending replies whose job has ended (failed, cancelled or paused) to their final state. The worker does not
+ * write chat messages, so every route that reads or acts on a chat's state settles it first.
+ */
+async function settleReplies(db: DbOrTx, chatId: string) {
   const pending = await db
     .select()
     .from(expertMessages)
-    .where(and(eq(expertMessages.chatId, chat.id), eq(expertMessages.status, "pending")));
+    .where(and(eq(expertMessages.chatId, chatId), eq(expertMessages.status, "pending")));
   const jobIds = pending.map((m) => m.options.jobId).filter((id): id is string => Boolean(id));
   const jobs = jobIds.length ? await db.select().from(generationJobs).where(inArray(generationJobs.id, jobIds)) : [];
   for (const m of pending) {
@@ -226,6 +227,13 @@ expertRoutes.get("/expert-chats/:id", async (c) => {
         .where(and(eq(expertMessages.id, m.id), eq(expertMessages.status, "pending")));
     }
   }
+}
+
+doc({ method: "GET", path: "/api/expert-chats/:id", summary: "A chat and all its messages", tag: "experts" });
+expertRoutes.get("/expert-chats/:id", async (c) => {
+  const chat = await ownChat(c, uuidParam(c, "id"));
+  const { db } = c.get("deps");
+  await settleReplies(db, chat.id);
   const messages = await db
     .select()
     .from(expertMessages)
@@ -365,6 +373,7 @@ doc({
 });
 expertRoutes.post("/expert-chats/:id/messages", async (c) => {
   const chat = await ownChat(c, uuidParam(c, "id"));
+  await settleReplies(c.get("deps").db, chat.id);
   // Checked on every message, not only when the chat was linked: a member whose role changed or who left stops here.
   if (chat.projectId) await projectAccess(c, chat.projectId, "generate");
   const input = await body(c, Send);
@@ -508,6 +517,7 @@ doc({
 });
 expertRoutes.post("/expert-chats/:id/retry", async (c) => {
   const chat = await ownChat(c, uuidParam(c, "id"));
+  await settleReplies(c.get("deps").db, chat.id);
   if (chat.projectId) await projectAccess(c, chat.projectId, "generate");
   const input = await body(c, Retry);
   const deps = c.get("deps");
