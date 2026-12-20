@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgTable, real, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth.ts";
 import { createdAt, id, jobStatus, ts, updatedAt } from "./common.ts";
@@ -391,6 +392,8 @@ export const aiUsage = pgTable(
     index("ai_usage_project_idx").on(t.projectId, t.createdAt),
     // Per-job cost: list endpoints sum it for every job they show.
     index("ai_usage_job_idx").on(t.generationJobId),
+    // Budget reservations sum each unfinished audio job's settled usage, which is keyed in metadata.
+    index("ai_usage_audio_job_idx").on(sql`(${t.metadata}->>'audioJobId')`),
   ],
 );
 

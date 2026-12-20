@@ -182,6 +182,39 @@ test("a single queued job pauses before its provider call when the cap is reduce
   expect((await projectBudget(h.deps.db, id)).reservedUsd).toBe(0);
 });
 
+test("a free job with no provider still runs once the cap is reached", async () => {
+  const id = await project(0.5);
+  h.deps.usage.invalidate();
+  await h.deps.usage.record({
+    provider: "openai",
+    model: "reservation-test",
+    operation: "test",
+    projectId: id,
+    textInputTokens: 1_000_000,
+    cachedInputTokens: 1_000_000,
+  });
+  expect((await projectBudget(h.deps.db, id)).exceeded).toBe(true);
+  const job = await h.deps.db.transaction((tx) =>
+    service().createGenerationJob(
+      tx,
+      { projectId: id, userId, kind: "duplicate_scan", priority: 1, targetType: "budget_fixture" },
+      { enqueue: false },
+    ),
+  );
+  let called = false;
+  const bull = {
+    data: { jobId: job.id },
+    opts: { attempts: 1 },
+    attemptsMade: 0,
+    queueName: "image-generation",
+  } as unknown as Job;
+  await runGenerationJob({ ...h.workerDeps, config: { ...h.config, AI_MOCK_MODE: false } }, bull, async () => {
+    called = true;
+    return {};
+  });
+  expect(called).toBe(true);
+});
+
 test("unpriced paid models are refused under a cap and the transaction rolls back", async () => {
   const id = await project();
   await expect(create(service(), id, {}, "unpriced-model")).rejects.toMatchObject({

@@ -153,21 +153,26 @@ test("cancellation between the initial read and claim finishes without calling t
       { enqueue: false },
     ),
   );
+  // The cancel lands just before the worker's first write, its claim: after the read, before the claim.
   let cancelled = false;
   const db = new Proxy(h.workerDeps.db, {
     get(target, key) {
-      if (key === "transaction")
-        return async (work: Parameters<typeof target.transaction>[0]) => {
-          const result = await target.transaction(work);
-          if (!cancelled) {
-            cancelled = true;
-            await target
-              .update(generationJobs)
-              .set({ status: "cancel_requested" })
-              .where(eq(generationJobs.id, job.id));
-          }
-          return result;
-        };
+      if (key === "update" && !cancelled) {
+        cancelled = true;
+        return (table: typeof generationJobs) => ({
+          set: (values: Record<string, unknown>) => ({
+            where: (cond: Parameters<ReturnType<ReturnType<typeof target.update>["set"]>["where"]>[0]) => ({
+              returning: async () => {
+                await target
+                  .update(generationJobs)
+                  .set({ status: "cancel_requested" })
+                  .where(eq(generationJobs.id, job.id));
+                return target.update(table).set(values).where(cond).returning();
+              },
+            }),
+          }),
+        });
+      }
       const value = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     },

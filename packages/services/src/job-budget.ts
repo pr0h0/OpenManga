@@ -115,13 +115,21 @@ async function reserve(
   return cost.toFixed(8);
 }
 
-const FREE_KINDS = new Set([
-  "audio_check",
-  "duplicate_scan",
-  "narration_import",
-  "image_batch_submit",
-  "text_batch_submit",
-]);
+const FREE_KINDS = new Set(["audio_check", "duplicate_scan", "narration_import"]);
+/** These reserve nothing themselves (their member jobs hold the allowance) but submit paid work, so a cap stops them. */
+const BATCH_SUBMIT_KINDS = new Set(["image_batch_submit", "text_batch_submit"]);
+
+/** A job that costs nothing: a no-AI kind, no provider, a mock or local one, or a subscription adapter. */
+export function isFreeJob(config: BudgetConfig | undefined, j: Pick<NewGenerationJob, "provider" | "kind">) {
+  if (BATCH_SUBMIT_KINDS.has(j.kind)) return false;
+  // Subscription adapters have no per-call rate in this application's accounting.
+  return Boolean(
+    config?.AI_MOCK_MODE ||
+      !j.provider ||
+      ["mock", "manual", "local", "codex", "claude_code", "chatgpt"].includes(j.provider) ||
+      FREE_KINDS.has(j.kind),
+  );
+}
 
 export async function reserveGenerationBudget(
   tx: DbOrTx,
@@ -130,14 +138,7 @@ export async function reserveGenerationBudget(
   excludeJobId?: string,
 ) {
   const provider = j.provider ?? "";
-  // Subscription adapters have no per-call rate in this application's accounting.
-  if (
-    config?.AI_MOCK_MODE ||
-    !provider ||
-    ["mock", "manual", "local", "codex", "claude_code", "chatgpt"].includes(provider) ||
-    FREE_KINDS.has(j.kind)
-  )
-    return "0";
+  if (isFreeJob(config, j) || BATCH_SUBMIT_KINDS.has(j.kind)) return "0";
   const image =
     j.kind.endsWith("_reference") ||
     ["panel_generation", "panel_edit", "cover", "coverage_sheet", "thumbnail", "expert_image"].includes(j.kind);

@@ -17,6 +17,7 @@ import {
   BudgetReservationError,
   instanceBudget,
   instanceBudgetReason,
+  isFreeJob,
   projectBudget,
   recordError,
   renewGenerationBudget,
@@ -423,7 +424,7 @@ export async function runGenerationJob(
  * server's ceiling. Returns whether it paused.
  */
 export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
-  if (job.provider === "manual" || job.provider === "local") return false;
+  if (isFreeJob(deps.config, job)) return false;
   const server = await instanceBudget(deps.db, deps.config.INSTANCE_BUDGET_USD_MONTHLY);
   let reason = server.exceeded ? instanceBudgetReason(server) : null;
   let budget: Record<string, unknown> = server;

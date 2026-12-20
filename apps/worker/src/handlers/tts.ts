@@ -116,11 +116,13 @@ export async function processTts(deps: WorkerDeps, bullJob: Job) {
     await deps.db.transaction((tx) => renewAudioBudget(tx, deps.config, job));
   } catch (e) {
     if (!(e instanceof BudgetReservationError)) throw e;
+    // Failed, not paused: no route resumes or cancels a paused audio job, and one would block snapshot restores.
+    // Voicing the segment again once the budget allows queues a fresh job.
     await deps.db
       .update(audioJobs)
-      .set({ status: "paused", failureCode: e.code, failureReason: e.message })
+      .set({ status: "failed", failureCode: e.code, failureReason: e.message, finishedAt: new Date() })
       .where(eq(audioJobs.id, id));
-    await publish("paused", e.message);
+    await publish("failed", e.message);
     return;
   }
 

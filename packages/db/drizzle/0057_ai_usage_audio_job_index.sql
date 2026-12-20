@@ -1,0 +1,1 @@
+CREATE INDEX "ai_usage_audio_job_idx" ON "ai_usage" USING btree (("metadata"->>'audioJobId'));

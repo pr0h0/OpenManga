@@ -276,7 +276,8 @@ range moves with its chapters; deleting a chapter leaves the range open on that 
   job. `exports` holds the produced file asset, its name and `expires_at` (30 days after it was made). Deleting an
   export removes its job row and file at once.
 - `ai_usage` — provider, model, operation, request id, token counts (text in/out, image in/out, cached), billable
-  `images`, `characters` and `video_seconds`, raw usage JSON, the rate snapshot used, estimated cost, latency, success, metadata.
+  `images`, `characters` and `video_seconds`, raw usage JSON, the rate snapshot used, estimated cost, latency, success, metadata
+  (a cloud-voice row carries `audioJobId` there, indexed by `ai_usage_audio_job_idx`, migration `0057`).
 - `provider_rate_snapshots` — editable per-model rates with effective dates: text in/out and cached input and image
   in/out in USD per 1M tokens, plus `image_unit_rate` in USD per generated image for providers that bill a flat price
   per image, `character_rate` in USD per 1M characters for speech providers and `video_second_rate` in USD per second
