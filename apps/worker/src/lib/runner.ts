@@ -449,10 +449,11 @@ export async function pausedByBudget(deps: WorkerDeps, job: GenerationJob) {
   const [paused] = await deps.db
     .update(generationJobs)
     .set({ status: "paused", failureReason: `Paused: ${reason}` })
-    // Only from the status that was read: a cancellation that landed meanwhile wins, and the job does not run.
+    // Only from the status that was read: a cancellation that landed meanwhile wins. The claim then fails on the
+    // same status check and finishes that cancellation, so the job neither runs nor stays cancel_requested.
     .where(and(eq(generationJobs.id, job.id), eq(generationJobs.status, job.status)))
     .returning();
-  if (!paused) return true;
+  if (!paused) return false;
   await publishJob(deps, paused);
   if (job.batchId) await deps.jobs.pauseBatch(job.batchId, reason);
   deps.logger.warn("job paused by budget", { batchId: job.batchId, jobId: job.id, ...budget });
