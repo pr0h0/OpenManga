@@ -9,7 +9,7 @@ import {
   renewGenerationBudget,
   withBudgetAuthorization,
 } from "@openmanga/services";
-import { runGenerationJob } from "../../apps/worker/src/lib/runner.ts";
+import { pausedByBudget, runGenerationJob } from "../../apps/worker/src/lib/runner.ts";
 import { startHarness, type TestClient } from "./harness.ts";
 
 let h: Awaited<ReturnType<typeof startHarness>>;
@@ -224,6 +224,32 @@ test("a cancellation during the budget check is not overwritten by the pause", a
     const [row] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
     expect(row!.status).toBe("cancelled");
   }
+});
+
+test("a job that changes during the budget check is not reported as within budget", async () => {
+  // The batch sweep submits a paid provider batch on false, so a race must not look like a pass.
+  const id = await project();
+  const job = await create(service(), id);
+  await client.patch(`/api/projects/${id}`, { settings: { budgetUsd: 0.5 } });
+  const db = new Proxy(h.workerDeps.db, {
+    get(target, key) {
+      if (key === "transaction")
+        return async (work: Parameters<typeof target.transaction>[0]) => {
+          try {
+            return await target.transaction(work);
+          } finally {
+            await target
+              .update(generationJobs)
+              .set({ status: "cancel_requested" })
+              .where(eq(generationJobs.id, job.id));
+          }
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const deps = { ...h.workerDeps, db, config: { ...h.config, AI_MOCK_MODE: false } };
+  expect(await pausedByBudget(deps, job)).toBeNull();
 });
 
 test("a free job with no provider still runs once the cap is reached", async () => {
