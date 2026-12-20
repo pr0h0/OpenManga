@@ -536,9 +536,10 @@ async function check(x: Ctx): Promise<"running" | "done" | { failed: string } | 
     .select({ status: generationJobs.status, reason: generationJobs.failureReason })
     .from(generationJobs)
     .where(inArray(generationJobs.id, s.jobIds));
-  // A job paused at the budget waits for nothing on its own: the run pauses with it, and continuing re-queues it.
+  // A paused job (budget cap, provider key or quota, or paused by a user) waits for nothing on its own: the run
+  // pauses with it, and continuing re-queues it.
   const paused = jobs.find((j) => j.status === "paused");
-  if (paused) return { paused: paused.reason ?? "Paused at the budget" };
+  if (paused) return { paused: paused.reason ?? "A job is paused" };
   if (jobs.some((j) => !FINAL.includes(j.status))) return "running";
   const failed = jobs.filter((j) => j.status !== "completed");
   // Analysis and planning are what everything after them stands on; elsewhere a few failures are noted and left

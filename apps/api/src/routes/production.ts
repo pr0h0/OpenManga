@@ -375,12 +375,13 @@ productionRoutes.post("/production-runs/:id/continue", async (c) => {
     return s;
   });
   const { db, jobs } = c.get("deps");
+  // Paused jobs go back on the queue under the same ids, which the run is waiting on. First: once the run is
+  // running, a tick that still saw them paused would pause it again.
+  await jobs.resumeJobs(steps.filter((s) => s.status === "running").flatMap((s) => s.jobIds ?? []));
   await db
     .update(productionRuns)
     .set({ status: "running", reason: null, steps, updatedAt: new Date() })
     .where(eq(productionRuns.id, run.id));
-  // Jobs the run paused at the budget go back on the queue under the same ids, which the run is waiting on.
-  await jobs.resumeJobs(steps.filter((s) => s.status === "running").flatMap((s) => s.jobIds ?? []));
   void advanceRun(c.get("deps"), run.id);
   return c.json({ ok: true });
 });
