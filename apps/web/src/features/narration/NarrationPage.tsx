@@ -5,9 +5,9 @@ import { AlertTriangle, CheckCircle2, Download, ListChecks, Mic, Plus, Trash2, V
 import { useState } from "react";
 import { api, del, get, patch, post } from "../../api/client.ts";
 import { qk, useAction } from "../../api/hooks.ts";
-import type { ChapterListItem, NarrationDoc, PanelRow, TtsStatus } from "../../api/types.ts";
+import type { ChapterListItem, NarrationDoc, PanelRow, TtsStatus, Voice } from "../../api/types.ts";
 import { ConfirmDialog, EmptyState, ErrorBox, Field, fmt, PageHeader, Spinner, toast } from "../../components/ui.tsx";
-import { AiChip, useAiBody } from "../ai/AiPicker.tsx";
+import { AiChip, useAiBody, useChosenVoices } from "../ai/AiPicker.tsx";
 import { JsonBlock } from "../generation/shared.tsx";
 import { useProject, useProjectId } from "../project/ProjectLayout.tsx";
 import { ChapterPlayer } from "./ChapterPlayer.tsx";
@@ -93,6 +93,7 @@ export function NarrationPage() {
   const curStyle = style ?? settings?.narrationStyle ?? "";
   const aiText = useAiBody("text");
   const aiTts = useAiBody("tts");
+  const chosen = useChosenVoices();
   const [confirmReplace, setConfirmReplace] = useState(false);
   const generate = useAction(
     (replace: boolean) =>
@@ -182,9 +183,14 @@ export function NarrationPage() {
     id: p.id,
     label: `p${p.pageOrder}·${p.order} ${p.storyBeat.slice(0, 40)}`,
   }));
-  const voices = [...(tts.data?.voices ?? [])].sort(
-    (a, b) => Number(voiceMatchesLanguage(b.language, lang)) - Number(voiceMatchesLanguage(a.language, lang)),
-  );
+  const forLanguage = (list: Voice[]) =>
+    [...list].sort(
+      (a, b) => Number(voiceMatchesLanguage(b.language, lang)) - Number(voiceMatchesLanguage(a.language, lang)),
+    );
+  // The project's default voice is a Kokoro one; a segment picks from whichever provider will speak it.
+  const voices = forLanguage(tts.data?.voices ?? []);
+  const known = chosen ? chosen.voices : tts.data?.voices;
+  const segmentVoices = known && forLanguage(known);
 
   return (
     <div className="mx-auto max-w-5xl p-6">
@@ -397,10 +403,11 @@ export function NarrationPage() {
                   key={l.id}
                   line={l}
                   panels={panelOptions}
-                  voices={voices}
+                  voices={segmentVoices}
+                  voicesLoading={chosen?.loading ?? false}
                   invalidate={invalidate}
                   currentSegmentId={current}
-                  defaults={doc.data.defaults}
+                  defaults={chosen ? { ...doc.data.defaults, voice: chosen.defaultVoice } : doc.data.defaults}
                 />
               ))}
               <button

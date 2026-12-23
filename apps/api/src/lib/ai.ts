@@ -84,8 +84,8 @@ export async function checkImageChoice(c: Context<AppEnv>, ai: AiChoiceInput) {
 }
 
 /**
- * Resolves a narration voice provider. Default = server Kokoro (503 if disabled). A BYOK provider needs one of its
- * own voices: the requested one, or its first voice.
+ * Resolves a narration voice provider. Default = server Kokoro (503 if disabled). A BYOK provider uses a segment's or
+ * project's saved voice only when it has that voice.
  */
 export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: string) {
   const deps = c.get("deps");
@@ -97,21 +97,35 @@ export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: stri
     throw e;
   }
   if (!tts) throw new ApiError(503, "tts_disabled", "Narration synthesis is disabled");
-  if (!ai?.credentialId) return { provider: tts.provider, voice: null as string | null, options: {} };
-  let chosen = voice?.trim() || null;
-  if (!chosen) {
-    try {
-      chosen = (await tts.voices())[0]?.id ?? null;
-    } catch (e) {
-      if (e instanceof ProviderError) throw badRequest(`Could not load voices: ${e.message}`);
-      throw e;
-    }
+  const requested = voice?.trim() || null;
+  if (!ai?.credentialId)
+    return {
+      provider: tts.provider,
+      voice: null as string | null,
+      options: {},
+      voiceForOne: (own: string | null, project: string) => requested ?? own ?? project,
+      voiceForEach: (own: string | null, project: string) => own ?? requested ?? project,
+    };
+  let ids: string[] = [];
+  try {
+    ids = (await tts.voices()).map((v) => v.id);
+  } catch (e) {
+    if (!(e instanceof ProviderError)) throw e;
+    // Some keys may speak but not list voices: the requested voice is then the only one known to work.
+    if (!requested) throw badRequest(`Could not load voices: ${e.message}`);
   }
-  if (!chosen) throw badRequest("Pick a voice for this provider");
+  const fallback = requested ?? ids[0];
+  if (!fallback) throw badRequest("Pick a voice for this provider");
+  // Voices saved on segments and projects may be Kokoro's or another provider's.
+  const usable = (id: string | null) => (id && ids.includes(id) ? id : null);
   return {
     provider: tts.provider,
-    voice: chosen,
+    voice: fallback,
     options: { ai: { credentialId: ai.credentialId, model: ai.model?.trim() || null } },
+    /** For a request about this one segment: the requested voice, its own, the project's, the provider's first. */
+    voiceForOne: (own: string | null, project: string) => requested ?? usable(own) ?? usable(project) ?? fallback,
+    /** For many segments: one with its own voice keeps it, and the requested voice speaks the rest. */
+    voiceForEach: (own: string | null, project: string) => usable(own) ?? requested ?? usable(project) ?? fallback,
   };
 }
 
