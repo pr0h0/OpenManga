@@ -315,8 +315,10 @@ test("a production run waiting on a budget-paused job pauses, and continuing re-
   const [stopped] = await h.deps.db.select().from(productionRuns).where(eq(productionRuns.id, run!.id));
   expect(stopped).toMatchObject({ status: "paused", reason: "Paused: project budget reached" });
   await client.post(`/api/production-runs/${run!.id}/continue`, {});
-  const [requeued] = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.id, job.id));
-  expect(requeued!.status).toBe("queued");
+  // Re-queued, and possibly picked up already: the harness's worker is running.
+  const jobs = await h.deps.db.select().from(generationJobs).where(eq(generationJobs.projectId, id));
+  expect(jobs.map((j) => j.id)).toEqual([job.id]);
+  expect(jobs[0]!.status).not.toBe("paused");
   await h.deps.db.update(productionRuns).set({ status: "cancelled" }).where(eq(productionRuns.id, run!.id));
 });
 

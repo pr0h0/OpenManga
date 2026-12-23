@@ -186,6 +186,18 @@ describe("model listing", () => {
     expect(text).not.toContain("gpt-image-2");
   });
 
+  test("OpenRouter lists image models from the Images API, text models from /models", async () => {
+    const urls: string[] = [];
+    const s = new CredentialService({} as Database, cfg, (async (url: string) => {
+      urls.push(url);
+      return Response.json({ data: [{ id: url.endsWith("/images/models") ? "x/painter" : "x/chat" }] });
+    }) as unknown as typeof fetch);
+    const cred = { kind: "openrouter" as const, baseUrl: null, apiKey: "sk-or-12345678" };
+    expect(await s.listModels(cred, "image")).toContain("x/painter");
+    expect(await s.listModels(cred, "text")).toContain("x/chat");
+    expect(urls).toEqual(["https://openrouter.ai/api/v1/images/models", "https://openrouter.ai/api/v1/models"]);
+  });
+
   test("OpenRouter output modalities and Google model names are understood; bad keys are reported", async () => {
     const or = svc({ data: [{ id: "x/painter", architecture: { output_modalities: ["image"] } }, { id: "x/chat" }] });
     const orCred = { kind: "openrouter" as const, baseUrl: null, apiKey: "sk-or-12345678" };

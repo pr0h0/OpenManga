@@ -369,7 +369,7 @@ narrationQaRoutes.post("/chapters/:id/narration/fix/apply", async (c) => {
   const proposals = ((job.result.proposals ?? []) as Proposal[]).filter(
     (p) => !input.lineIds || input.lineIds.includes(p.lineId),
   );
-  const voice = input.revoice ? await ttsRun(c, input.ai) : null;
+  const voice = input.revoice ? await ttsRun(c, input.ai, undefined, { many: true }) : null;
   const applied: string[] = [];
   const skipped: string[] = [];
   const toVoice: string[] = [];
@@ -416,7 +416,7 @@ narrationQaRoutes.post("/chapters/:id/narration/fix/apply", async (c) => {
           projectId: project.id,
           userId: user(c).id,
           segmentId: s.id,
-          voice: voice.voice ?? s.voice ?? project.settings.narrationVoice,
+          voice: voice.voiceFor(s.voice, project.settings.narrationVoice),
           speed: s.speed ?? project.settings.narrationSpeed,
           priority: PRIORITY.interactive,
           options: voice.options,

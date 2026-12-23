@@ -184,16 +184,16 @@ Prebuilt images are published to GHCR on tagged releases only, linux/amd64 (no b
 ```yaml
 # docker-compose.override.yml — compose merges this automatically
 services:
-  migrate: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0", build: !reset null }
-  api: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0" }
-  worker: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0" }
-  mock-ai: { image: "ghcr.io/pr0h0/openmanga-app:0.24.0" }
-  nginx: { image: "ghcr.io/pr0h0/openmanga-nginx:0.24.0", build: !reset null }
-  kokoro: { image: "ghcr.io/pr0h0/openmanga-kokoro:0.24.0", build: !reset null }
-  whisper: { image: "ghcr.io/pr0h0/openmanga-whisper:0.24.0", build: !reset null }
+  migrate: { image: "ghcr.io/pr0h0/openmanga-app:0.25.0", build: !reset null }
+  api: { image: "ghcr.io/pr0h0/openmanga-app:0.25.0" }
+  worker: { image: "ghcr.io/pr0h0/openmanga-app:0.25.0" }
+  mock-ai: { image: "ghcr.io/pr0h0/openmanga-app:0.25.0" }
+  nginx: { image: "ghcr.io/pr0h0/openmanga-nginx:0.25.0", build: !reset null }
+  kokoro: { image: "ghcr.io/pr0h0/openmanga-kokoro:0.25.0", build: !reset null }
+  whisper: { image: "ghcr.io/pr0h0/openmanga-whisper:0.25.0", build: !reset null }
 ```
 Then `docker compose pull && docker compose up -d`. Use a version that exists as a release tag, and pin it rather
-than `latest` so an upgrade is something you choose (each release also carries its minor tag, here `0.24`). `!reset`
+than `latest` so an upgrade is something you choose (each release also carries its minor tag, here `0.25`). `!reset`
 needs Compose v2.24 or newer; on older versions drop the `build:` keys and run `docker compose up -d --no-build`.
 
 ## Local development
@@ -326,7 +326,7 @@ cap that asks for confirmation before going over. An admin can also cap the whol
 | DeepSeek | `deepseek-flash`, `deepseek-v4-pro` | — | — | cheap text, JSON mode |
 | Google Gemini | `gemini-3.6-flash` | `gemini-3.1-flash-lite-image`, `gemini-2.5-flash-image`, `gemini-3.1-flash-image` | `gemini-2.5-flash-preview-tts`, `gemini-2.5-pro-preview-tts` | per-minute rate limits bite at high concurrency |
 | Anthropic | `claude-opus-5`, `claude-sonnet-5`, `claude-haiku-4-5-20251001` | — | — | good for the vision consistency check |
-| OpenRouter | `deepseek/deepseek-chat` | `google/gemini-2.5-flash-image` | — | one key, many models |
+| OpenRouter | `deepseek/deepseek-chat` | `google/gemini-2.5-flash-image`, `openai/gpt-image-2` | — | one key, many models |
 | ElevenLabs | — | — | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5` | premium narration voices |
 | OpenAI-compatible (custom URL) | any | any | any | must be a public HTTPS endpoint |
 | Kokoro (local) | — | — | bundled `Kokoro-82M` | no key, no cost, runs in Docker |
