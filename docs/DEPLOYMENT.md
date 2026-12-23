@@ -90,6 +90,22 @@ docker run --rm --network openmanga_edge -v "$PWD":/repo -w /repo oven/bun:1.4-d
 
 Then check Cost → providers. `docs/TESTING.md` documents the other smoke-test options.
 
+### Your own speech server
+
+Any server with OpenAI's `/audio/speech` API can narrate: for example
+[Chatterbox TTS API](https://github.com/travisvn/chatterbox-tts-api), which clones a voice from a sample and speaks
+many languages Kokoro does not. Run it separately, then:
+
+1. Add an **OpenAI-compatible** key in Account → AI providers: the base URL including `/v1`, any non-empty key if the
+   server does not check one, and the server's model name when you pick it.
+2. Choose it as the voice provider on the Narration page. The voices come from the server (`/audio/voices` or
+   `/voices`); a server that publishes none shows OpenAI's names.
+
+The base URL must be public HTTPS. For a server on your own network set `AI_ALLOW_PRIVATE_BASE_URLS=true`, but only
+where you trust every user with an account: it lets them point a key at any address the server can reach. The `api` and
+`worker` containers both need to reach it, so put it on a Docker network they share. Whatever format it answers in is
+converted to the 24 kHz mono the exports use. A slow (CPU-only) server may need `TTS_WORKER_CONCURRENCY=1`.
+
 ### Server budget ceiling
 
 Each project has its own budget cap, which its owner can raise. On a shared install, hold the whole server to a

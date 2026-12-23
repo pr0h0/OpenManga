@@ -99,7 +99,7 @@ the fakes. Unpriced models record tokens at $0 until an admin adds a rate snapsh
 | --- | --- |
 | Text | DeepSeek native; Anthropic Messages (streamed); OpenAI-style streaming chat for OpenAI, OpenRouter, Meta, Google (`/v1beta/openai`) and custom endpoints |
 | Images | OpenAI Images; Gemini `generateContent`; Meta `muse-image-1.0` (`/images/generations`, references and edits through `/images/edits` as data URLs, masks as an instructed extra image, flat $0.01/image via `image_unit_rate`); OpenRouter (chat completions with `modalities: ["image","text"]`) |
-| Voice | Kokoro (local, the default); OpenAI `/audio/speech` (PCM); Gemini TTS (L16); ElevenLabs (`pcm_24000`) — all wrapped as 24 kHz mono WAV so they concatenate with Kokoro |
+| Voice | Kokoro (local, the default); OpenAI `/audio/speech` (PCM); custom endpoints with the same API (WAV, MP3, Ogg or FLAC answers are decoded, voices read from `/audio/voices` or `/voices`); Gemini TTS (L16); ElevenLabs (`pcm_24000`) — all wrapped as 24 kHz mono WAV so they concatenate with Kokoro |
 
 **Structured output.** Text runs always go extract → validate against the Zod schema → one `json-repair` call → fail
 clearly. `packages/ai-text` recovers JSON from prose, fences, trailing commas and cut-off responses before giving up.

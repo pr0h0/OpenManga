@@ -122,6 +122,73 @@ describe("cloud TTS providers", () => {
     expect(parseWav(r.wav).durationMs).toBe(1000);
   });
 
+  describe("OpenAI-compatible servers that answer with a file", () => {
+    const custom = (f: typeof fetch) =>
+      new OpenAITTSProvider(
+        { apiKey: "local", baseUrl: "http://chatterbox:4123/v1/", model: "chatterbox", fetch: f },
+        "openai_compatible",
+        "Custom endpoint",
+      );
+    const say = (f: typeof fetch) => custom(f).synthesize({ text: "Hello", voice: "anna", speed: 1 });
+    /** One second of tone, encoded by ffmpeg the way a server would send it. */
+    const tone = async (...args: string[]) => {
+      const p = Bun.spawn(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=440:duration=1", ...args, "pipe:1"],
+        { stdout: "pipe" },
+      );
+      return new Response(p.stdout).bytes();
+    };
+    const formats: [string, string[]][] = [
+      ["16-bit 22.05 kHz WAV", ["-ar", "22050", "-f", "wav"]],
+      ["32-bit float stereo WAV", ["-c:a", "pcm_f32le", "-ac", "2", "-f", "wav"]],
+      ["24-bit 48 kHz WAV", ["-c:a", "pcm_s24le", "-ar", "48000", "-f", "wav"]],
+      ["MP3", ["-f", "mp3"]],
+    ];
+    for (const [name, args] of formats)
+      test(`${name} becomes 24 kHz mono 16-bit`, async () => {
+        const audio = await tone(...args);
+        const r = await say(capture(() => new Response(audio)).f);
+        expect(parseWav(r.wav)).toMatchObject({ sampleRate: 24_000, channels: 1, bitsPerSample: 16 });
+        expect(r.sampleRate).toBe(24_000);
+        expect(Math.abs(r.durationMs - 1000)).toBeLessThan(80);
+        // The tone, not its bytes read as noise: ffmpeg's sine peaks at -18 dB, 3 dB less once made stereo.
+        const { peakDb } = analyseWav(r.wav);
+        expect(peakDb).toBeGreaterThan(-24);
+        expect(peakDb).toBeLessThan(-14);
+        // Joins with other segments, which must all share one format.
+        concatWav([
+          { wav: r.wav, pauseAfterMs: 0 },
+          { wav: pcmToWav(pcm), pauseAfterMs: 0 },
+        ]);
+      });
+
+    test("an unreadable file is an error, not noise", async () => {
+      const broken = new TextEncoder().encode("RIFF....WAVEbroken");
+      const { f, seen } = capture(() => new Response(broken));
+      await expect(say(f)).rejects.toMatchObject({ code: "synthesis_error" });
+      expect(seen).toHaveLength(1);
+    });
+
+    test("voices come from the server's own list, else OpenAI's", async () => {
+      const seen: string[] = [];
+      const serve = (lists: Record<string, unknown>) =>
+        custom((async (url: string) => {
+          seen.push(url);
+          const list = lists[new URL(url).pathname];
+          return list ? Response.json(list) : new Response("no", { status: 404 });
+        }) as unknown as typeof fetch).voices();
+      expect(
+        await serve({ "/v1/voices": { voices: [{ name: "anna", language: "pl" }, "ben", { id: 7 }, null] } }),
+      ).toEqual([
+        { id: "anna", name: "anna", language: "pl", gender: undefined },
+        { id: "ben", name: "ben", language: "", gender: undefined },
+      ]);
+      expect(seen).toEqual(["http://chatterbox:4123/v1/audio/voices", "http://chatterbox:4123/v1/voices"]);
+      expect((await serve({ "/v1/audio/voices": ["af_sky"] })).map((v) => v.id)).toEqual(["af_sky"]);
+      expect((await serve({})).map((v) => v.id)).toContain("alloy");
+    });
+  });
+
   test("Gemini decodes base64 L16 and honors the rate in the mime type; missing audio is an error", async () => {
     const body = {
       candidates: [

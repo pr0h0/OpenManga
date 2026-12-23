@@ -107,6 +107,30 @@ abstract class CloudTTS implements TTSProvider {
 
 const rawPcm = async (res: Response) => ({ pcm: new Uint8Array(await res.arrayBuffer()), rate: 24_000 });
 
+/** ffmpeg demuxer per container signature, for servers that answer with a file instead of the PCM they were asked for. */
+const AUDIO_CONTAINERS: [signature: string, demuxer: string][] = [
+  ["RIFF", "wav"],
+  ["ID3", "mp3"],
+  ["OggS", "ogg"],
+  ["fLaC", "flac"],
+];
+
+/** Any container ffmpeg reads as 24 kHz mono 16-bit PCM, the format every narration segment is joined in. */
+async function decodeToPcm(audio: Uint8Array, demuxer: string): Promise<Uint8Array> {
+  const p = Bun.spawn(
+    // biome-ignore format: one flag group per line
+    [
+      "ffmpeg", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "pipe",
+      "-f", demuxer, "-i", "pipe:0",
+      "-map", "0:a:0", "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1",
+    ],
+    { stdin: audio, stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+  );
+  const [out, err, code] = await Promise.all([new Response(p.stdout).bytes(), new Response(p.stderr).text(), p.exited]);
+  if (code !== 0) throw new Error(err.trim().slice(0, 200) || `ffmpeg exited with ${code}`);
+  return out;
+}
+
 export const OPENAI_TTS_VOICES = [
   "marin",
   "cedar",
@@ -127,7 +151,22 @@ export const OPENAI_TTS_VOICES = [
 export const OPENAI_LEGACY_TTS_VOICES = ["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"];
 export const openaiVoicesFor = (model: string) => (/^tts-1/.test(model) ? OPENAI_LEGACY_TTS_VOICES : OPENAI_TTS_VOICES);
 
-/** OpenAI (or OpenAI-compatible) /audio/speech, PCM 24 kHz. */
+/** Voice lists of self-hosted servers come as names or objects, bare or under `voices`; anything else is skipped. */
+function parseVoiceList(json: unknown): Voice[] {
+  const list = Array.isArray(json) ? json : (json as { voices?: unknown } | null)?.voices;
+  if (!Array.isArray(list)) return [];
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  return list.flatMap((item: unknown) => {
+    const v = (typeof item === "string" ? { id: item } : (item ?? {})) as Record<string, unknown>;
+    const id = str(v.id) || str(v.voice_id) || str(v.name);
+    return id ? [{ id, name: str(v.name) || id, language: str(v.language), gender: str(v.gender) || undefined }] : [];
+  });
+}
+
+/**
+ * OpenAI (or OpenAI-compatible) /audio/speech, asked for PCM 24 kHz. Self-hosted servers often ignore that and answer
+ * with a WAV or MP3 file, which is decoded.
+ */
 export class OpenAITTSProvider extends CloudTTS {
   readonly provider: string;
   protected readonly label: string;
@@ -136,7 +175,28 @@ export class OpenAITTSProvider extends CloudTTS {
     this.provider = provider;
     this.label = label;
   }
-  async voices() {
+  /** A custom endpoint's own list (`/audio/voices` or `/voices`); OpenAI's voices when it publishes none. */
+  private async serverVoices(): Promise<Voice[]> {
+    for (const path of ["/audio/voices", "/voices"]) {
+      try {
+        const res = await (this.opts.fetch ?? fetch)(`${this.opts.baseUrl.replace(/\/$/, "")}${path}`, {
+          headers: { authorization: `Bearer ${this.opts.apiKey}` },
+          signal: AbortSignal.timeout(10_000),
+          redirect: "manual",
+        });
+        const voices = res.ok ? parseVoiceList(await res.json()) : [];
+        if (voices.length) return voices;
+      } catch {
+        // Neither path is part of the OpenAI API, so a server without one is normal.
+      }
+    }
+    return [];
+  }
+  async voices(): Promise<Voice[]> {
+    if (this.provider === "openai_compatible") {
+      const own = await this.serverVoices();
+      if (own.length) return own;
+    }
     return openaiVoicesFor(this.opts.model).map((id) => ({
       id,
       name: id[0]!.toUpperCase() + id.slice(1),
@@ -157,7 +217,22 @@ export class OpenAITTSProvider extends CloudTTS {
           speed: Math.min(4, Math.max(0.25, r.speed)),
         }),
       },
-      pcm: rawPcm,
+      pcm: async (res: Response) => {
+        const raw = await rawPcm(res);
+        const head = String.fromCharCode(...raw.pcm.subarray(0, 4));
+        const demuxer = AUDIO_CONTAINERS.find(([signature]) => head.startsWith(signature))?.[1];
+        if (!demuxer) return raw;
+        try {
+          return { pcm: await decodeToPcm(raw.pcm, demuxer), rate: 24_000 };
+        } catch (e) {
+          throw new ProviderError(
+            this.provider,
+            "synthesis_error",
+            `${this.label} returned ${demuxer} audio that could not be read: ${(e as Error).message}`,
+            { retryable: false },
+          );
+        }
+      },
     };
   }
 }
