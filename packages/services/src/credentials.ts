@@ -510,7 +510,7 @@ export class CredentialService {
     const suggested = catalogModels(cat, cap);
     // Video models come from the catalog only: their request shapes are per model, so an unknown id cannot run.
     if (cap === "video" || cat.auth === "token" || cat.auth === "server") return suggested;
-    const all = this.offline ? [] : await this.fetchModels(cred);
+    const all = this.offline ? [] : await this.fetchModels(cred, cap);
     const isImage = (id: string) => /image|dall-e|imagen|flux|stable-diffusion|sdxl|seedream|recraft/i.test(id);
     const isTts = (id: string, m: { tts?: boolean }) => Boolean(m.tts) || /tts|speech|eleven_/i.test(id);
     const filtered = all.filter((m) =>
@@ -523,13 +523,14 @@ export class CredentialService {
     return [...new Set([...suggested, ...filtered.map((m) => m.id)])];
   }
 
-  private async fetchModels(cred: {
-    kind: ProviderKind;
-    baseUrl: string | null;
-    apiKey: string;
-  }): Promise<{ id: string; image: boolean; tts?: boolean }[]> {
+  private async fetchModels(
+    cred: { kind: ProviderKind; baseUrl: string | null; apiKey: string },
+    cap?: AiCapability,
+  ): Promise<{ id: string; image: boolean; tts?: boolean }[]> {
     const cat = providerCatalog(cred.kind)!;
     const base = (cred.baseUrl ?? cat.baseUrl ?? "").replace(/\/$/, "");
+    // OpenRouter leaves image-only models out of /models; they have a list of their own.
+    const imagesList = cred.kind === "openrouter" && cap === "image";
     let url: string;
     let headers: Record<string, string>;
     if (cred.kind === "fal") {
@@ -548,7 +549,7 @@ export class CredentialService {
     } else {
       if (cred.kind === "openai_compatible")
         await assertPublicHttpsUrl(base, defaultResolve, { allowPrivate: this.allowPrivateEndpoints });
-      url = `${base}/models`;
+      url = imagesList ? `${base}/images/models` : `${base}/models`;
       headers = { authorization: `Bearer ${cred.apiKey}` };
     }
     let res: Response;
@@ -594,7 +595,7 @@ export class CredentialService {
         .map((m) => ({ id: m.name!.replace(/^models\//, ""), image: /image/.test(m.name!) }));
     return (json.data ?? [])
       .filter((m) => m.id)
-      .map((m) => ({ id: m.id!, image: Boolean(m.architecture?.output_modalities?.includes("image")) }));
+      .map((m) => ({ id: m.id!, image: imagesList || Boolean(m.architecture?.output_modalities?.includes("image")) }));
   }
 }
 

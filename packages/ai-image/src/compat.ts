@@ -74,7 +74,7 @@ abstract class JsonImageProvider implements ImageAIProvider {
       throw classifyFetchError(this.provider, e);
     }
     refuseRedirect(this.provider, res);
-    const requestId = res.headers.get("x-request-id") ?? undefined;
+    const requestId = res.headers.get("x-request-id") ?? res.headers.get("x-generation-id") ?? undefined;
     let text: string;
     try {
       text = await res.text();
@@ -257,22 +257,82 @@ type OpenRouterChatResponse = {
   usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number; [k: string]: unknown };
 };
 
-/** OpenRouter image models through chat completions with `modalities: ["image","text"]`. */
+type OpenRouterImagesResponse = {
+  data?: { b64_json?: string }[];
+  usage?: OpenRouterChatResponse["usage"];
+};
+
+type OpenRouterCall = {
+  /** Text and images in order, for chat. */
+  parts: ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[];
+  /** The same content for the Images API, which takes one prompt and a list of images. */
+  prompt: string;
+  images: ImageInputFile[];
+  aspectRatio: number;
+  referenceCount: number;
+  quality?: string;
+  signal?: AbortSignal;
+};
+
+/**
+ * Models that chat and draw. They stay on chat completions, which labels each reference in place and takes as many as
+ * a panel needs: the Images API caps gemini-2.5-flash-image at 3. Every other image model is served only by `/images`.
+ */
+const drawsInChat = (model: string) => /^(google\/gemini-|openai\/gpt-\d|openrouter\/)/.test(model);
+
+/** OpenRouter image models: `POST /images`, or chat completions with `modalities: ["image","text"]`. */
 export class OpenRouterImageProvider extends JsonImageProvider {
   readonly provider = "openrouter";
   protected readonly label = "OpenRouter";
+
+  constructor(protected override readonly opts: BaseOpts & { quality?: string }) {
+    super(opts);
+  }
 
   sizeFor(aspectRatio: number) {
     const a = geminiAspectFor(aspectRatio);
     return { width: a.width, height: a.height };
   }
 
-  private async call(
-    parts: ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[],
-    aspectRatio: number,
-    referenceCount: number,
-    signal?: AbortSignal,
-  ) {
+  private usage(u: NonNullable<OpenRouterChatResponse["usage"]> = {}): ImageResult["usage"] {
+    return {
+      textInputTokens: u.prompt_tokens ?? 0,
+      imageInputTokens: 0,
+      imageOutputTokens: u.completion_tokens ?? 0,
+      cachedInputTokens: 0,
+      raw: u as Record<string, unknown>,
+    };
+  }
+
+  private call(c: OpenRouterCall) {
+    return drawsInChat(this.model) ? this.chat(c) : this.images(c);
+  }
+
+  private async images({ prompt, images, aspectRatio, referenceCount, quality, signal }: OpenRouterCall) {
+    // Providers without a quality setting ignore it.
+    const q = quality ?? this.opts.quality ?? "low";
+    const r = await this.post<OpenRouterImagesResponse>(
+      "/images",
+      {
+        model: this.model,
+        prompt,
+        aspect_ratio: geminiAspectFor(aspectRatio).ratio,
+        quality: q,
+        response_format: "b64_json",
+        ...(images.length
+          ? { input_references: images.map((f) => ({ type: "image_url", image_url: { url: dataUrl(f) } })) }
+          : {}),
+      },
+      signal,
+    );
+    return this.finish(
+      r.json.data?.[0]?.b64_json,
+      { ...r, endpoint: "/images", referenceCount, quality: q },
+      this.usage(r.json.usage),
+    );
+  }
+
+  private async chat({ parts, aspectRatio, referenceCount, signal }: OpenRouterCall) {
     const r = await this.post<OpenRouterChatResponse>(
       "/chat/completions",
       {
@@ -297,46 +357,46 @@ export class OpenRouterImageProvider extends JsonImageProvider {
         { requestId: r.json.id ?? r.requestId ?? undefined },
       );
     }
-    const u = r.json.usage ?? {};
     return this.finish(
       b64,
       { ...r, requestId: r.json.id ?? r.requestId, endpoint: "/chat/completions", referenceCount, quality: "standard" },
-      {
-        textInputTokens: u.prompt_tokens ?? 0,
-        imageInputTokens: 0,
-        imageOutputTokens: u.completion_tokens ?? 0,
-        cachedInputTokens: 0,
-        raw: u as Record<string, unknown>,
-      },
+      this.usage(r.json.usage),
     );
   }
 
   generate(input: GenerateImageRequest) {
-    return this.call(
-      [
+    const refs = input.references;
+    const label = (r: ImageInputFile, i: number) => `Reference image ${i + 1}: ${r.label}`;
+    return this.call({
+      parts: [
         { type: "text", text: input.prompt },
-        ...input.references.flatMap((r, i) => [
-          { type: "text" as const, text: `Reference image ${i + 1}: ${r.label}` },
+        ...refs.flatMap((r, i) => [
+          { type: "text" as const, text: label(r, i) },
           { type: "image_url" as const, image_url: { url: dataUrl(r) } },
         ]),
       ],
-      input.aspectRatio,
-      input.references.length,
-      input.signal,
-    );
+      prompt: refs.length ? `${input.prompt}\n\n${refs.map(label).join("\n")}` : input.prompt,
+      images: refs,
+      aspectRatio: input.aspectRatio,
+      referenceCount: refs.length,
+      quality: input.quality,
+      signal: input.signal,
+    });
   }
 
   async edit(input: EditImageRequest) {
     const { width, height } = await probeImage(input.target.data);
-    return this.call(
-      [
+    const mask = input.mask ? { ...input.mask, mime: "image/png" } : null;
+    const before = mask ? 2 : 1;
+    return this.call({
+      parts: [
         { type: "text", text: input.prompt },
         { type: "text", text: "Image to edit (keep composition and everything outside the edit region unchanged):" },
         { type: "image_url", image_url: { url: dataUrl(input.target) } },
-        ...(input.mask
+        ...(mask
           ? [
               { type: "text" as const, text: MASK_NOTE },
-              { type: "image_url" as const, image_url: { url: dataUrl({ ...input.mask, mime: "image/png" }) } },
+              { type: "image_url" as const, image_url: { url: dataUrl(mask) } },
             ]
           : []),
         ...input.references.flatMap((r, i) => [
@@ -344,9 +404,17 @@ export class OpenRouterImageProvider extends JsonImageProvider {
           { type: "image_url" as const, image_url: { url: dataUrl(r) } },
         ]),
       ],
-      width / height,
-      input.references.length,
-      input.signal,
-    );
+      prompt: [
+        `${input.prompt}\n`,
+        "Image 1 is the image to edit: keep its composition and everything outside the edit region unchanged.",
+        ...(mask ? [`Image 2 is the edit mask. ${MASK_NOTE}`] : []),
+        ...input.references.map((r, i) => `Image ${before + i + 1} is a reference: ${r.label}`),
+      ].join("\n"),
+      images: [input.target, ...(mask ? [mask] : []), ...input.references],
+      aspectRatio: width / height,
+      referenceCount: input.references.length,
+      quality: input.quality,
+      signal: input.signal,
+    });
   }
 }

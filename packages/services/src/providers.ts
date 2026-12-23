@@ -196,7 +196,7 @@ function byokImage(
     case "meta":
       return new MetaImageProvider(common, c.imageSizes);
     case "openrouter":
-      return new OpenRouterImageProvider(common);
+      return new OpenRouterImageProvider({ ...common, quality: c.IMAGE_QUALITY });
     default:
       throw new ProviderError(
         kind,
