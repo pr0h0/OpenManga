@@ -7,6 +7,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-12-23
+
+Better support for your own speech servers and OpenRouter's image-only models, and nginx on Podman, ported from a
+community fork by adamdomowy44. No migrations. Pull the new images (kokoro included) and run `docker compose up -d`.
+
+### Added
+
+- **OpenRouter:** image-only models (`openai/gpt-image-2`, Seedream, Flux, Qwen and others) now work, through
+  OpenRouter's Images API, and the model picker lists them. Gemini and GPT chat models keep using chat completions. A
+  model without a rate needs one in Admin → Rates to be priced.
+- **Your own speech server:** the voices of a custom endpoint come from the server's own list, and `docs/DEPLOYMENT.md`
+  explains connecting one, such as Chatterbox.
+
+### Changed
+
+- **Narration voices:** when a whole chapter is voiced, `voice` (in the API and the MCP tool `synthesize_narration`)
+  speaks only the segments without a voice of their own. It used to override them all with your own provider, and was
+  ignored with local Kokoro.
+
+### Fixed
+
+- **Narration voices:** with your own speech provider, a voice saved on a segment is used when the provider has it; one
+  voice used to speak every segment. The segment's voice menu lists the chosen provider's voices.
+- **Your own speech server:** WAV, MP3, Ogg and FLAC answers are decoded. They were read as raw samples, which gave
+  noise or speech at the wrong speed.
+- **Podman:** nginx reads the DNS server from its container instead of assuming Docker's, so it finds the API.
+
+### Security
+
+- **Kokoro:** transformers 5.25.1, past the advisory on its `serve` command loading arbitrary models. Kokoro does not use
+  that command. Narration output is unchanged.
+
 ## [0.24.0] — 2026-12-20
 
 Production snapshots, atomic budget reservations and queued expert replies, ported from a community fork by Sean Wu.
