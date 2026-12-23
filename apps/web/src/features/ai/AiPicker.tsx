@@ -126,18 +126,19 @@ function useProviderVoices(cred: { id: string } | null, model: string) {
 }
 
 /**
- * The picked BYOK voice provider's voices and the one it defaults to; null while narration runs on local Kokoro.
+ * The picked BYOK voice provider's voices and the one it defaults to; null while narration runs on local Kokoro. The
+ * default follows the server (`ttsRun`): the picked voice, the project's when this provider has it, its first one.
  * `voices` is undefined until the list has loaded, and stays so for a key that cannot list them.
  */
-export function useChosenVoices() {
+export function useChosenVoices(projectVoice: string | undefined) {
   const opts = useAiOptions();
   const choice = useAiChoices((s) => s.tts);
   const cred = effectiveCredential("tts", choice, opts.data);
   const q = useProviderVoices(cred, choice.model);
   const voices = q.data?.voices;
-  return cred
-    ? { voices, loading: q.isPending, defaultVoice: choice.voice || voices?.[0]?.id || "first available" }
-    : null;
+  if (!cred) return null;
+  const fallback = voices?.find((v) => v.id === projectVoice) ?? voices?.[0];
+  return { voices, loading: q.isPending, defaultVoice: choice.voice || fallback?.id || "first available" };
 }
 
 function choiceLabel(cap: AiCapability, c: Choice, o: AiOptions | undefined) {

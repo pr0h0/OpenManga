@@ -768,7 +768,7 @@ audioRoutes.post("/narration-segments/:id/synthesize", async (c) => {
     .limit(1);
   if (inFlight) throw conflict("This segment is already being synthesized");
   const voiceRun = await ttsRun(c, input.ai, input.voice);
-  const voice = voiceRun.voiceForOne(segment.voice, project.settings.narrationVoice);
+  const voice = voiceRun.voiceFor(segment.voice, project.settings.narrationVoice);
   const speed = input.speed ?? segment.speed ?? project.settings.narrationSpeed;
   const job = await deps.db.transaction((tx) =>
     deps.jobs.createAudioJob(tx, {
@@ -822,7 +822,7 @@ audioRoutes.post("/chapters/:id/narration/synthesize", async (c) => {
   } = await body(c, SynthAll);
   const language = lang || project.language;
   const deps = c.get("deps");
-  const voiceRun = await ttsRun(c, ai, voiceOverride);
+  const voiceRun = await ttsRun(c, ai, voiceOverride, { many: true });
   const segs = await deps.db
     .select({ s: narrationSegments, a: audioAssets })
     .from(narrationSegments)
@@ -856,7 +856,7 @@ audioRoutes.post("/chapters/:id/narration/synthesize", async (c) => {
         continue;
       }
       if (busy.has(s.id)) continue;
-      const voice = voiceRun.voiceForEach(s.voice, project.settings.narrationVoice);
+      const voice = voiceRun.voiceFor(s.voice, project.settings.narrationVoice);
       const speed = s.speed ?? project.settings.narrationSpeed;
       // An imported take counts as current while its text is; replacing it needs onlyMissing=false or a per-segment run.
       const fresh =

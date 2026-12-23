@@ -93,7 +93,7 @@ export function NarrationPage() {
   const curStyle = style ?? settings?.narrationStyle ?? "";
   const aiText = useAiBody("text");
   const aiTts = useAiBody("tts");
-  const chosen = useChosenVoices();
+  const chosen = useChosenVoices(settings?.narrationVoice);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const generate = useAction(
     (replace: boolean) =>
