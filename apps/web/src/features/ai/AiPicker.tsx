@@ -125,13 +125,19 @@ function useProviderVoices(cred: { id: string } | null, model: string) {
   });
 }
 
-/** The picked BYOK voice provider's voices and the one it defaults to; null while narration runs on local Kokoro. */
+/**
+ * The picked BYOK voice provider's voices and the one it defaults to; null while narration runs on local Kokoro.
+ * `voices` is undefined until the list has loaded, and stays so for a key that cannot list them.
+ */
 export function useChosenVoices() {
   const opts = useAiOptions();
   const choice = useAiChoices((s) => s.tts);
   const cred = effectiveCredential("tts", choice, opts.data);
-  const voices = useProviderVoices(cred, choice.model).data?.voices ?? [];
-  return cred ? { voices, defaultVoice: choice.voice || voices[0]?.id || "first available" } : null;
+  const q = useProviderVoices(cred, choice.model);
+  const voices = q.data?.voices;
+  return cred
+    ? { voices, loading: q.isPending, defaultVoice: choice.voice || voices?.[0]?.id || "first available" }
+    : null;
 }
 
 function choiceLabel(cap: AiCapability, c: Choice, o: AiOptions | undefined) {

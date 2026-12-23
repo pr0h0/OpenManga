@@ -189,7 +189,8 @@ export function NarrationPage() {
     );
   // The project's default voice is a Kokoro one; a segment picks from whichever provider will speak it.
   const voices = forLanguage(tts.data?.voices ?? []);
-  const segmentVoices = chosen ? forLanguage(chosen.voices) : voices;
+  const known = chosen ? chosen.voices : tts.data?.voices;
+  const segmentVoices = known && forLanguage(known);
 
   return (
     <div className="mx-auto max-w-5xl p-6">
@@ -403,6 +404,7 @@ export function NarrationPage() {
                   line={l}
                   panels={panelOptions}
                   voices={segmentVoices}
+                  voicesLoading={chosen?.loading ?? false}
                   invalidate={invalidate}
                   currentSegmentId={current}
                   defaults={chosen ? { ...doc.data.defaults, voice: chosen.defaultVoice } : doc.data.defaults}
