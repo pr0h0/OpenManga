@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { audioJobs, desc, eq } from "@openmanga/db";
+import { FakeTTSProvider } from "../../packages/audio/src/index.ts";
 import { startHarness, type TestClient } from "./harness.ts";
 
 // In mock mode every provider speaks with the fake voices: af_heart (first), am_michael and bf_emma.
@@ -81,7 +82,11 @@ test("local narration keeps saved voices as they are, so a wrong one is reported
 });
 
 test("a request about one segment names its voice", async () => {
+  const listed = spyOn(FakeTTSProvider.prototype, "voices");
   expect(await segmentVoice(own, { ai, voice: "af_heart" })).toBe("af_heart");
+  // Nothing saved to check, so the provider is not asked for its voices.
+  expect(listed).not.toHaveBeenCalled();
+  listed.mockRestore();
   expect(await segmentVoice(foreign, { ai })).toBe("am_michael");
 });
 

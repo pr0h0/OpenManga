@@ -86,8 +86,12 @@ export async function checkImageChoice(c: Context<AppEnv>, ai: AiChoiceInput) {
 /**
  * Resolves a narration voice provider. Default = server Kokoro (503 if disabled). A BYOK provider uses a segment's or
  * project's saved voice only when it has that voice.
+ *
+ * `voiceFor` picks a segment's voice. A request about one segment names its voice, so that goes first; with `many`, a
+ * segment with its own voice keeps it and the requested voice speaks the rest. Then the project's, then the provider's
+ * first.
  */
-export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: string) {
+export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: string, { many = false } = {}) {
   const deps = c.get("deps");
   let tts: Awaited<ReturnType<typeof deps.resolver.tts>>;
   try {
@@ -103,17 +107,18 @@ export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: stri
       provider: tts.provider,
       voice: null as string | null,
       options: {},
-      voiceForOne: (own: string | null, project: string) => requested ?? own ?? project,
-      voiceForEach: (own: string | null, project: string) => own ?? requested ?? project,
+      voiceFor: (own: string | null, project: string) => (many ? (own ?? requested) : (requested ?? own)) ?? project,
     };
   let ids: string[] = [];
-  try {
-    ids = (await tts.voices()).map((v) => v.id);
-  } catch (e) {
-    if (!(e instanceof ProviderError)) throw e;
-    // Some keys may speak but not list voices: the requested voice is then the only one known to work.
-    if (!requested) throw badRequest(`Could not load voices: ${e.message}`);
-  }
+  // The list is a request to the provider: skipped when the requested voice wins over any saved one.
+  if (many || !requested)
+    try {
+      ids = (await tts.voices()).map((v) => v.id);
+    } catch (e) {
+      if (!(e instanceof ProviderError)) throw e;
+      // Some keys may speak but not list voices: the requested voice is then the only one known to work.
+      if (!requested) throw badRequest(`Could not load voices: ${e.message}`);
+    }
   const fallback = requested ?? ids[0];
   if (!fallback) throw badRequest("Pick a voice for this provider");
   // Voices saved on segments and projects may be Kokoro's or another provider's.
@@ -122,10 +127,8 @@ export async function ttsRun(c: Context<AppEnv>, ai: AiChoiceInput, voice?: stri
     provider: tts.provider,
     voice: fallback,
     options: { ai: { credentialId: ai.credentialId, model: ai.model?.trim() || null } },
-    /** For a request about this one segment: the requested voice, its own, the project's, the provider's first. */
-    voiceForOne: (own: string | null, project: string) => requested ?? usable(own) ?? usable(project) ?? fallback,
-    /** For many segments: one with its own voice keeps it, and the requested voice speaks the rest. */
-    voiceForEach: (own: string | null, project: string) => usable(own) ?? requested ?? usable(project) ?? fallback,
+    voiceFor: (own: string | null, project: string) =>
+      (many ? (usable(own) ?? requested) : (requested ?? usable(own))) ?? usable(project) ?? fallback,
   };
 }
 
