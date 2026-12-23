@@ -17,6 +17,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { del, get, post } from "../../api/client.ts";
+import type { Voice } from "../../api/types.ts";
 import { ConfirmDialog, clsx, ErrorBox, Field, fmt, Popover, Spinner, toast } from "../../components/ui.tsx";
 
 export type Credential = {
@@ -113,6 +114,26 @@ export function useAiBody(cap: AiCapability) {
   return () => aiBody(cap, opts.data);
 }
 
+/** Voices of a BYOK voice provider (idle without one). */
+function useProviderVoices(cred: { id: string } | null, model: string) {
+  return useQuery({
+    queryKey: ["ai-voices", cred?.id ?? "default", model],
+    queryFn: () => get<{ voices: Voice[] }>(`/ai/voices?credentialId=${cred!.id}&model=${encodeURIComponent(model)}`),
+    enabled: Boolean(cred),
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/** The picked BYOK voice provider's voices and the one it defaults to; null while narration runs on local Kokoro. */
+export function useChosenVoices() {
+  const opts = useAiOptions();
+  const choice = useAiChoices((s) => s.tts);
+  const cred = effectiveCredential("tts", choice, opts.data);
+  const voices = useProviderVoices(cred, choice.model).data?.voices ?? [];
+  return cred ? { voices, defaultVoice: choice.voice || voices[0]?.id || "first available" } : null;
+}
+
 function choiceLabel(cap: AiCapability, c: Choice, o: AiOptions | undefined) {
   if (cap === "text" && c.manual) return "Paste it yourself · no key";
   const cred = effectiveCredential(cap, c, o);
@@ -150,16 +171,7 @@ export function ModelPicker({ cap }: { cap: AiCapability }) {
     staleTime: 10 * 60_000,
     retry: false,
   });
-  const voices = useQuery({
-    queryKey: ["ai-voices", cred?.id ?? "default", choice.model],
-    queryFn: () =>
-      get<{ voices: { id: string; name: string; language: string; gender?: string }[] }>(
-        cred ? `/ai/voices?credentialId=${cred.id}&model=${encodeURIComponent(choice.model)}` : "/ai/voices",
-      ),
-    enabled: cap === "tts" && Boolean(cred),
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
+  const voices = useProviderVoices(cap === "tts" ? cred : null, choice.model);
   const cat = cred ? providerCatalog(cred.kind) : null;
   const suggestions =
     (cap === "tts" ? ttsModelsQ.data?.models : models.data?.models) ??

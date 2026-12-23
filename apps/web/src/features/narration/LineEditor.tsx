@@ -202,7 +202,11 @@ function SegmentRow({
     invalidate,
   });
   // Same provider/voice the page's narration chip picked: without it a re-synth silently drops back to local TTS.
-  const synth = useAction(() => post(`/narration-segments/${seg.id}/synthesize`, aiTts()), { invalidate });
+  // That voice is the default for the page, so the segment's own one goes first when the provider has it.
+  const ownVoice = voices.some((v) => v.id === seg.voice) ? { voice: seg.voice } : {};
+  const synth = useAction(() => post(`/narration-segments/${seg.id}/synthesize`, { ...aiTts(), ...ownVoice }), {
+    invalidate,
+  });
   const split = useAction((at: number) => post(`/narration-segments/${seg.id}/split`, { at }), { invalidate });
   const merge = useAction(() => post(`/narration-segments/${seg.id}/merge-next`), { invalidate });
   const upload = useAction(
@@ -248,9 +252,13 @@ function SegmentRow({
           aria-label="Segment voice"
         >
           <option value="">Voice: default ({defaults.voice})</option>
+          {seg.voice && !voices.some((v) => v.id === seg.voice) && (
+            <option value={seg.voice}>{seg.voice} (not this provider's)</option>
+          )}
           {voices.map((v) => (
             <option key={v.id} value={v.id}>
-              {v.name} ({v.language})
+              {v.name}
+              {v.language ? ` (${v.language})` : ""}
             </option>
           ))}
         </select>
