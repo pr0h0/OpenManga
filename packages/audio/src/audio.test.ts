@@ -143,11 +143,17 @@ describe("cloud TTS providers", () => {
       ["32-bit float stereo WAV", ["-c:a", "pcm_f32le", "-ac", "2", "-f", "wav"]],
       ["24-bit 48 kHz WAV", ["-c:a", "pcm_s24le", "-ar", "48000", "-f", "wav"]],
       ["MP3", ["-f", "mp3"]],
+      ["MP3 without a tag", ["-id3v2_version", "0", "-write_xing", "0", "-f", "mp3"]],
     ];
     for (const [name, args] of formats)
       test(`${name} becomes 24 kHz mono 16-bit`, async () => {
         const audio = await tone(...args);
-        const r = await say(capture(() => new Response(audio)).f);
+        const r = await say(
+          capture(
+            () =>
+              new Response(audio, { headers: { "content-type": name.startsWith("MP3") ? "audio/mpeg" : "audio/wav" } }),
+          ).f,
+        );
         expect(parseWav(r.wav)).toMatchObject({ sampleRate: 24_000, channels: 1, bitsPerSample: 16 });
         expect(r.sampleRate).toBe(24_000);
         expect(Math.abs(r.durationMs - 1000)).toBeLessThan(80);
@@ -167,6 +173,23 @@ describe("cloud TTS providers", () => {
       const { f, seen } = capture(() => new Response(broken));
       await expect(say(f)).rejects.toMatchObject({ code: "synthesis_error" });
       expect(seen).toHaveLength(1);
+    });
+
+    test("PCM that happens to start like an MP3 frame stays PCM", async () => {
+      const raw = new Uint8Array(48_000).fill(1);
+      raw.set([0xff, 0xfb]);
+      const r = await say(capture(() => new Response(raw, { headers: { "content-type": "audio/pcm" } })).f);
+      expect(r.wav.slice(44)).toEqual(raw);
+    });
+
+    test("a machine without ffmpeg says so", async () => {
+      const path = process.env.PATH;
+      process.env.PATH = "/nonexistent";
+      try {
+        await expect(say(capture(() => new Response(mockWav("hi").data)).f)).rejects.toThrow("no ffmpeg");
+      } finally {
+        process.env.PATH = path;
+      }
     });
 
     test("voices come from the server's own list, else OpenAI's", async () => {

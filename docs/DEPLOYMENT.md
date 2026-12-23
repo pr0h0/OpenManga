@@ -103,8 +103,9 @@ many languages Kokoro does not. Run it separately, then:
 
 The base URL must be public HTTPS. For a server on your own network set `AI_ALLOW_PRIVATE_BASE_URLS=true`, but only
 where you trust every user with an account: it lets them point a key at any address the server can reach. The `api` and
-`worker` containers both need to reach it, so put it on a Docker network they share. Whatever format it answers in is
-converted to the 24 kHz mono the exports use. A slow (CPU-only) server may need `TTS_WORKER_CONCURRENCY=1`.
+`worker` containers both need to reach it, so put it on a Docker network they share. It may answer in
+raw 24 kHz PCM, WAV, MP3, Ogg or FLAC; files are converted to the 24 kHz mono the exports use, which needs ffmpeg on
+the worker (the app image has it). A slow (CPU-only) server may need `TTS_WORKER_CONCURRENCY=1`.
 
 ### Server budget ceiling
 

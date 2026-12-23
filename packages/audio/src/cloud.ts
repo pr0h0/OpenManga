@@ -115,6 +115,16 @@ const AUDIO_CONTAINERS: [signature: string, demuxer: string][] = [
   ["fLaC", "flac"],
 ];
 
+/** The demuxer for an answer that is an audio file, or null for the raw PCM that was asked for. */
+function fileDemuxer(b: Uint8Array, contentType: string | null) {
+  const head = String.fromCharCode(...b.subarray(0, 4));
+  const known = AUDIO_CONTAINERS.find(([signature]) => head.startsWith(signature));
+  if (known) return known[1];
+  // An MP3 without a tag starts at its first frame. Two bytes could be PCM too, so the server must also call it MP3.
+  const mp3Frame = b[0] === 0xff && (b[1]! & 0xe6) === 0xe2;
+  return mp3Frame && /mpeg|mp3/i.test(contentType ?? "") ? "mp3" : null;
+}
+
 /** Any container ffmpeg reads as 24 kHz mono 16-bit PCM, the format every narration segment is joined in. */
 async function decodeToPcm(audio: Uint8Array, demuxer: string): Promise<Uint8Array> {
   const p = Bun.spawn(
@@ -219,9 +229,15 @@ export class OpenAITTSProvider extends CloudTTS {
       },
       pcm: async (res: Response) => {
         const raw = await rawPcm(res);
-        const head = String.fromCharCode(...raw.pcm.subarray(0, 4));
-        const demuxer = AUDIO_CONTAINERS.find(([signature]) => head.startsWith(signature))?.[1];
+        const demuxer = fileDemuxer(raw.pcm, res.headers.get("content-type"));
         if (!demuxer) return raw;
+        if (!Bun.which("ffmpeg", { PATH: process.env.PATH }))
+          throw new ProviderError(
+            this.provider,
+            "synthesis_error",
+            `${this.label} returned ${demuxer} audio, and this machine has no ffmpeg to decode it`,
+            { retryable: false },
+          );
         try {
           return { pcm: await decodeToPcm(raw.pcm, demuxer), rate: 24_000 };
         } catch (e) {
