@@ -14,13 +14,16 @@ export function LineEditor({
   line,
   panels,
   voices,
+  voicesLoading,
   invalidate,
   currentSegmentId,
   defaults,
 }: {
   line: Line;
   panels: PanelOption[];
-  voices: Voice[];
+  /** The voice provider's voices; undefined while they are not known. */
+  voices: Voice[] | undefined;
+  voicesLoading: boolean;
   invalidate: readonly (readonly unknown[])[];
   currentSegmentId: string | null;
   defaults: { voice: string; speed: number };
@@ -98,6 +101,7 @@ export function LineEditor({
             seg={s}
             isLast={i === line.segments.length - 1}
             voices={voices}
+            voicesLoading={voicesLoading}
             invalidate={invalidate}
             active={s.id === currentSegmentId}
             defaults={defaults}
@@ -174,13 +178,16 @@ function SegmentRow({
   seg,
   isLast,
   voices,
+  voicesLoading,
   invalidate,
   active,
   defaults,
 }: {
   seg: NarrationSegment;
   isLast: boolean;
-  voices: Voice[];
+  /** The voice provider's voices; undefined while they are not known. */
+  voices: Voice[] | undefined;
+  voicesLoading: boolean;
   invalidate: readonly (readonly unknown[])[];
   active: boolean;
   defaults: { voice: string; speed: number };
@@ -202,7 +209,11 @@ function SegmentRow({
     invalidate,
   });
   // Same provider/voice the page's narration chip picked: without it a re-synth silently drops back to local TTS.
-  const synth = useAction(() => post(`/narration-segments/${seg.id}/synthesize`, aiTts()), { invalidate });
+  // That voice is the default for the page, so the segment's own one goes first when the provider has it.
+  const ownVoice = voices?.some((v) => v.id === seg.voice) ? { voice: seg.voice } : {};
+  const synth = useAction(() => post(`/narration-segments/${seg.id}/synthesize`, { ...aiTts(), ...ownVoice }), {
+    invalidate,
+  });
   const split = useAction((at: number) => post(`/narration-segments/${seg.id}/split`, { at }), { invalidate });
   const merge = useAction(() => post(`/narration-segments/${seg.id}/merge-next`), { invalidate });
   const upload = useAction(
@@ -248,9 +259,16 @@ function SegmentRow({
           aria-label="Segment voice"
         >
           <option value="">Voice: default ({defaults.voice})</option>
-          {voices.map((v) => (
+          {seg.voice && !voices?.some((v) => v.id === seg.voice) && (
+            <option value={seg.voice}>
+              {seg.voice}
+              {voices ? " (not this provider's)" : ""}
+            </option>
+          )}
+          {voices?.map((v) => (
             <option key={v.id} value={v.id}>
-              {v.name} ({v.language})
+              {v.name}
+              {v.language ? ` (${v.language})` : ""}
             </option>
           ))}
         </select>
@@ -297,7 +315,7 @@ function SegmentRow({
           <button
             type="button"
             className="btn-ghost py-0.5"
-            disabled={synth.isPending || status === "queued" || status === "processing"}
+            disabled={synth.isPending || voicesLoading || status === "queued" || status === "processing"}
             onClick={() => synth.mutate()}
             title="Synthesize with Kokoro"
           >

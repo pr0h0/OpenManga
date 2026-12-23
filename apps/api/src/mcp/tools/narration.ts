@@ -205,7 +205,11 @@ export const narrationTools = [
     input: z.object({
       segmentId: Uuid.optional(),
       chapterId: Uuid.optional(),
-      voice: z.string().max(128).optional(),
+      voice: z
+        .string()
+        .max(128)
+        .optional()
+        .describe("Segment: speak it with this voice. Chapter: for segments that have no voice of their own."),
       speed: z.number().min(0.5).max(2).optional(),
       force: z.boolean().default(false).describe("Segment: re-synthesize even if audio exists."),
       onlyMissing: z.boolean().default(true).describe("Chapter: only segments without current audio."),

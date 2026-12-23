@@ -768,7 +768,7 @@ audioRoutes.post("/narration-segments/:id/synthesize", async (c) => {
     .limit(1);
   if (inFlight) throw conflict("This segment is already being synthesized");
   const voiceRun = await ttsRun(c, input.ai, input.voice);
-  const voice = voiceRun.voice ?? input.voice ?? segment.voice ?? project.settings.narrationVoice;
+  const voice = voiceRun.voiceForOne(segment.voice, project.settings.narrationVoice);
   const speed = input.speed ?? segment.speed ?? project.settings.narrationSpeed;
   const job = await deps.db.transaction((tx) =>
     deps.jobs.createAudioJob(tx, {
@@ -787,7 +787,7 @@ audioRoutes.post("/narration-segments/:id/synthesize", async (c) => {
 
 export const SynthAll = z.object({
   onlyMissing: z.boolean().default(true),
-  /** Voice for every segment when a BYOK provider is chosen (provider voices differ from Kokoro's). */
+  /** Voice for the segments without one of their own (a segment's voice counts only if the provider has it). */
   voice: z.string().max(128).optional(),
   language: z.string().trim().min(2).max(16).optional(),
   /** Only these lines' segments (the lines a timing fix rewrote). */
@@ -856,7 +856,7 @@ audioRoutes.post("/chapters/:id/narration/synthesize", async (c) => {
         continue;
       }
       if (busy.has(s.id)) continue;
-      const voice = voiceRun.voice ?? s.voice ?? project.settings.narrationVoice;
+      const voice = voiceRun.voiceForEach(s.voice, project.settings.narrationVoice);
       const speed = s.speed ?? project.settings.narrationSpeed;
       // An imported take counts as current while its text is; replacing it needs onlyMissing=false or a per-segment run.
       const fresh =

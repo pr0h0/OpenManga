@@ -98,7 +98,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     baseUrl: "https://openrouter.ai/api/v1",
     keyUrl: "https://openrouter.ai/settings/keys",
     textModels: ["deepseek/deepseek-chat"],
-    imageModels: ["google/gemini-2.5-flash-image"],
+    imageModels: ["google/gemini-2.5-flash-image", "openai/gpt-image-2"],
     ttsModels: [],
     videoModels: [],
   },

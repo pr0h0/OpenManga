@@ -416,7 +416,7 @@ narrationQaRoutes.post("/chapters/:id/narration/fix/apply", async (c) => {
           projectId: project.id,
           userId: user(c).id,
           segmentId: s.id,
-          voice: voice.voice ?? s.voice ?? project.settings.narrationVoice,
+          voice: voice.voiceForEach(s.voice, project.settings.narrationVoice),
           speed: s.speed ?? project.settings.narrationSpeed,
           priority: PRIORITY.interactive,
           options: voice.options,

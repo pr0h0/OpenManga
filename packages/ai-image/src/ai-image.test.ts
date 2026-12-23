@@ -391,6 +391,62 @@ describe("MetaImageProvider and OpenRouterImageProvider", () => {
     expect(soft.softened).toEqual(["gaunt", "burn scar"]);
   });
 
+  test("OpenRouter: image-only models use the Images API for generation, references and masked edits", async () => {
+    const { f, seen } = cap(
+      async () =>
+        new Response(
+          JSON.stringify({ data: [{ b64_json: await b64() }], usage: { prompt_tokens: 12, completion_tokens: 272 } }),
+          { headers: { "x-generation-id": "gen-2" } },
+        ),
+    );
+    const base = "https://openrouter.ai/api/v1";
+    const p = new OpenRouterImageProvider({ ...opts(f, base, "openai/gpt-image-2"), quality: "medium" });
+    const r = await p.generate({ prompt: "x", aspectRatio: 16 / 9, references: [] });
+    expect(seen[0]).toEqual({
+      url: `${base}/images`,
+      body: {
+        model: "openai/gpt-image-2",
+        prompt: "x",
+        aspect_ratio: "16:9",
+        quality: "medium",
+        response_format: "b64_json",
+      },
+    });
+    expect(r).toMatchObject({ requestId: "gen-2", quality: "medium", request: { endpoint: "/images" } });
+    expect(r.usage).toMatchObject({ textInputTokens: 12, imageOutputTokens: 272 });
+
+    const file = async (label: string) => ({
+      data: await mockImagePng({ width: 64, height: 96, prompt: label }),
+      mime: "image/png",
+      label,
+    });
+    const [target, mask, hero] = [await file("target"), await file("mask"), await file("hero")];
+    await p.generate({ prompt: "x", aspectRatio: 1, quality: "high", references: [hero] });
+    expect(seen[1]!.body).toMatchObject({ quality: "high", prompt: "x\n\nReference image 1: hero" });
+    expect(seen[1]!.body.input_references).toHaveLength(1);
+
+    await p.edit({ prompt: "fix", target, mask, references: [hero] });
+    const edit = seen[2]!.body as { prompt: string; input_references: { image_url: { url: string } }[] };
+    expect(edit).toMatchObject({ aspect_ratio: "2:3" });
+    expect(edit.input_references.map((i) => i.image_url.url)).toEqual(
+      [target, mask, hero].map((i) => `data:image/png;base64,${Buffer.from(i.data).toString("base64")}`),
+    );
+    expect(edit.prompt).toContain("Image 2 is the edit mask");
+    expect(edit.prompt).toContain("Image 3 is a reference: hero");
+    await p.edit({ prompt: "fix", target, references: [hero] });
+    expect(seen[3]!.body.prompt).toContain("Image 2 is a reference: hero");
+
+    const none = cap(async () => new Response(JSON.stringify({ data: [] })));
+    await expect(
+      new OpenRouterImageProvider(opts(none.f, base, "bytedance-seed/seedream-4.5")).generate({
+        prompt: "x",
+        aspectRatio: 1,
+        references: [],
+      }),
+    ).rejects.toMatchObject({ code: "invalid_response" });
+    expect(none.seen[0]!.url).toBe(`${base}/images`);
+  });
+
   test("OpenRouter: chat completions with image modality; missing image is classified", async () => {
     const img = await b64();
     const { f, seen } = cap(
@@ -412,7 +468,9 @@ describe("MetaImageProvider and OpenRouterImageProvider", () => {
       async () =>
         new Response(JSON.stringify({ choices: [{ finish_reason: "content_filter", message: { content: "no" } }] })),
     );
-    const e = await new OpenRouterImageProvider(opts(none.f, "https://openrouter.ai/api/v1", "m"))
+    const e = await new OpenRouterImageProvider(
+      opts(none.f, "https://openrouter.ai/api/v1", "google/gemini-3-pro-image"),
+    )
       .generate({ prompt: "x", aspectRatio: 1, references: [] })
       .catch((x) => x);
     expect(e.code).toBe("content_policy");
