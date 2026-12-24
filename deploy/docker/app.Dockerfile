@@ -1,5 +1,5 @@
 # Shared runtime image for api, worker, migrate and mock-ai.
-FROM oven/bun:1.4-debian AS deps
+FROM oven/bun:1.5-debian AS deps
 WORKDIR /app
 COPY package.json bun.lock tsconfig.base.json ./
 COPY apps ./apps
@@ -20,7 +20,7 @@ RUN on() { case "$(printf %s "$1" | tr A-Z a-z)" in 1|true|yes|on) return 0;; *)
     on "$WITH_CLAUDE_CODE" || rm -rf node_modules/.bun/@anthropic-ai+claude-agent-sdk-linux*; \
     on "$WITH_CODEX_CLI" || rm -rf node_modules/.bun/@openai+codex@*-linux*
 
-FROM oven/bun:1.4-debian AS runtime
+FROM oven/bun:1.5-debian AS runtime
 ARG WITH_CLAUDE_CODE=false
 ARG WITH_CODEX_CLI=false
 ENV NODE_ENV=production CLAUDE_CODE_CLI=$WITH_CLAUDE_CODE CODEX_CLI=$WITH_CODEX_CLI
