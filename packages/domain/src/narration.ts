@@ -45,14 +45,15 @@ function splitLong(s: string, max: number): string[] {
     if (p.length > max) {
       if (buf) out.push(buf);
       buf = "";
-      const words = p.split(" ");
+      // A single word over the limit (a link, a drawn-out scream) is cut into pieces, so none of it goes unspoken.
+      const words = p.split(" ").flatMap((x) => x.match(new RegExp(`.{1,${max}}`, "gu")) ?? []);
       let w = "";
       for (const word of words) {
         if (w && w.length + 1 + word.length > max) {
           out.push(w);
           w = "";
         }
-        w = w ? `${w} ${word}` : word.slice(0, max);
+        w = w ? `${w} ${word}` : word;
       }
       if (w) out.push(w);
       continue;

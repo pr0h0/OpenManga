@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Narration:** a single word longer than a segment's limit (400 characters), such as a long link, is now split over
+  several segments. Everything past the limit used to be dropped without a word. Found in a community fork by Sean Wu.
+
 ## [0.25.0] — 2026-12-23
 
 Better support for your own speech servers and OpenRouter's image-only models, and nginx on Podman, ported from a
