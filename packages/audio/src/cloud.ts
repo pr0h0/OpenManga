@@ -159,7 +159,8 @@ export const OPENAI_TTS_VOICES = [
 
 /** tts-1 / tts-1-hd reject the voices added with gpt-4o-mini-tts (HTTP 400 on marin, cedar, ballad, verse). */
 export const OPENAI_LEGACY_TTS_VOICES = ["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"];
-export const openaiVoicesFor = (model: string) => (/^tts-1/.test(model) ? OPENAI_LEGACY_TTS_VOICES : OPENAI_TTS_VOICES);
+export const openaiVoicesFor = (model: string) =>
+  /^(openai\/)?tts-1/.test(model) ? OPENAI_LEGACY_TTS_VOICES : OPENAI_TTS_VOICES;
 
 /** Voice lists of self-hosted servers come as names or objects, bare or under `voices`; anything else is skipped. */
 function parseVoiceList(json: unknown): Voice[] {
