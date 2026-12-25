@@ -130,6 +130,19 @@ describe("narration segmentation", () => {
     const s = `${"word ".repeat(200).trim()}.`;
     for (const seg of segmentNarration(s, 100)) expect(seg.text.length).toBeLessThanOrEqual(100);
   });
+  test("a single word over the limit is split, not cut off", () => {
+    const word = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
+    const segs = segmentNarration(`He screamed ${word} and fell.`, 100).map((s) => s.text);
+    for (const s of segs) expect(s.length).toBeLessThanOrEqual(100);
+    expect(segs.join("").replace(/\s/g, "")).toBe(`Hescreamed${word}andfell.`);
+    // Emoji are two units long: pieces stay within the limit and no emoji is cut in half.
+    const emoji = segmentNarration(`a${"😀".repeat(120)}`, 100).map((s) => s.text);
+    for (const s of emoji) {
+      expect(s.length).toBeLessThanOrEqual(100);
+      expect(s).not.toMatch(/^[\udc00-\udfff]|[\ud800-\udbff]$/);
+    }
+    expect(emoji.join("")).toBe(`a${"😀".repeat(120)}`);
+  });
   test("timeline accumulates", () => {
     const tl = buildTimeline("c", [
       { panelId: "p1", segmentId: "s1", audioAssetId: "a", durationMs: 1000, pauseAfterMs: 200, text: "x" },
