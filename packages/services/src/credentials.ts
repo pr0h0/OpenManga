@@ -584,9 +584,10 @@ export class CredentialService {
       throw new CredentialError(`${cat.label} returned an unexpected model list`);
     }
     if (cred.kind === "fal" || (cred.kind === "ofox" && !cap)) return [];
-    // Ofox also lists video, speech and embedding models, and GPT models without chat completions: none can write text.
-    if (cred.kind === "ofox" && cap === "text")
-      json.data = json.data?.filter((m) => m.supported_endpoints?.includes("/v1/chat/completions"));
+    // Ofox also lists video, speech, transcription and embedding models, and GPT models without chat completions.
+    const endpoint = cap === "text" ? "/v1/chat/completions" : cap === "tts" ? "/v1/audio/speech" : null;
+    if (cred.kind === "ofox" && endpoint)
+      json.data = json.data?.filter((m) => m.supported_endpoints?.includes(endpoint));
     if (Array.isArray(json))
       return (json as { model_id?: string; can_do_text_to_speech?: boolean }[])
         .filter((m) => m.model_id)

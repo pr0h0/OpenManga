@@ -213,19 +213,17 @@ export class OpenAITTSProvider extends CloudTTS {
       language: "multilingual",
     }));
   }
+  /** The audio format and speed fields of the request. */
+  protected format(r: SynthesizeRequest): Record<string, unknown> {
+    return { response_format: "pcm", speed: Math.min(4, Math.max(0.25, r.speed)) };
+  }
   protected request(r: SynthesizeRequest) {
     return {
       url: `${this.opts.baseUrl.replace(/\/$/, "")}/audio/speech`,
       init: {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${this.opts.apiKey}` },
-        body: JSON.stringify({
-          model: this.opts.model,
-          voice: r.voice,
-          input: r.text,
-          response_format: "pcm",
-          speed: Math.min(4, Math.max(0.25, r.speed)),
-        }),
+        body: JSON.stringify({ model: this.opts.model, voice: r.voice, input: r.text, ...this.format(r) }),
       },
       pcm: async (res: Response) => {
         const raw = await rawPcm(res);
@@ -286,12 +284,14 @@ export const GEMINI_TTS_VOICES = [
   "Sulafat",
 ];
 
+const geminiVoices = (): Voice[] => GEMINI_TTS_VOICES.map((id) => ({ id, name: id, language: "multilingual" }));
+
 /** Gemini TTS via generateContent with AUDIO modality (base64 L16 PCM). Speed is conveyed as a style hint. */
 export class GeminiTTSProvider extends CloudTTS {
   readonly provider = "google";
   protected readonly label = "Gemini";
   async voices() {
-    return GEMINI_TTS_VOICES.map((id) => ({ id, name: id, language: "multilingual" }));
+    return geminiVoices();
   }
   protected request(r: SynthesizeRequest) {
     const pace = r.speed > 1.1 ? "Read briskly: " : r.speed < 0.9 ? "Read slowly and calmly: " : "";
@@ -369,5 +369,59 @@ export class ElevenLabsTTSProvider extends CloudTTS {
       },
       pcm: rawPcm,
     };
+  }
+}
+
+/** ElevenLabs' stock voices (its public `/v1/voices` list, 2026-12). Ofox takes voice ids but has no list of its own. */
+const ELEVENLABS_STOCK_VOICES: [id: string, name: string, gender: string][] = [
+  ["JBFqnCBsd6RMkjVDRZzb", "George", "male"],
+  ["CwhRBWXzGAHq8TQ4Fs17", "Roger", "male"],
+  ["EXAVITQu4vr4xnSDxMaL", "Sarah", "female"],
+  ["FGY2WhTYpPnrIDTdsKH5", "Laura", "female"],
+  ["IKne3meq5aSn9XLyUdCD", "Charlie", "male"],
+  ["N2lVS1w4EtoT3dr4eOWO", "Callum", "male"],
+  ["SAz9YHcvj6GT2YYXdXww", "River", "neutral"],
+  ["SOYHLrjzK2X1ezoPC6cr", "Harry", "male"],
+  ["TX3LPaxmHKxFdv7VOQHJ", "Liam", "male"],
+  ["Xb7hH8MSUJpSbSDYk0k2", "Alice", "female"],
+  ["XrExE9yKIg1WjnnlVkGX", "Matilda", "female"],
+  ["bIHbv24MWmeRgasZH58o", "Will", "male"],
+  ["cgSgspJ2msm6clMCkdW9", "Jessica", "female"],
+  ["cjVigY5qzO86Huf0OWal", "Eric", "male"],
+  ["hpp4J3VqNfWAUOO0d1Us", "Bella", "female"],
+  ["iP95p4xoKVk53GoZ742B", "Chris", "male"],
+  ["nPczCjzI2devNBz1zQrb", "Brian", "male"],
+  ["onwK4e9ZLuTAKqWW03F9", "Daniel", "male"],
+  ["pFZP5JQG7iQjIQuC4Bku", "Lily", "female"],
+  ["pNInz6obpgDQGcFmaJgB", "Adam", "male"],
+  ["pqHfZKP75CvOlQylNhV4", "Bill", "male"],
+];
+
+/**
+ * Ofox `/audio/speech`: Gemini and ElevenLabs voices behind one key. Gemini answers with 24 kHz PCM and takes its pace
+ * as an instruction. ElevenLabs' PCM is only 16 kHz there, so its 44.1 kHz MP3 is asked for and decoded.
+ */
+export class OfoxTTSProvider extends OpenAITTSProvider {
+  private readonly eleven: boolean;
+  constructor(opts: CloudOpts) {
+    super(opts, "ofox", "Ofox");
+    this.eleven = /eleven/i.test(opts.model);
+  }
+  override async voices(): Promise<Voice[]> {
+    if (!this.eleven) return geminiVoices();
+    return ELEVENLABS_STOCK_VOICES.map(([id, name, gender]) => ({ id, name, language: "multilingual", gender }));
+  }
+  protected override format({ speed }: SynthesizeRequest): Record<string, unknown> {
+    if (this.eleven)
+      return {
+        response_format: "mp3",
+        ...(speed === 1
+          ? {}
+          : {
+              provider_options: { elevenlabs: { voice_settings: { speed: Math.min(1.2, Math.max(0.7, speed)) } } },
+            }),
+      };
+    const pace = speed > 1.1 ? "Read briskly." : speed < 0.9 ? "Read slowly and calmly." : null;
+    return { response_format: "pcm", ...(pace ? { instructions: pace } : {}) };
   }
 }

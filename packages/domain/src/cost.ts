@@ -265,6 +265,41 @@ export const DEFAULT_RATE_SNAPSHOTS: Omit<RateSnapshot, "id">[] = [
     imageOutputRate: 0,
     imageUnitRate: 0.03,
   },
+  // Gemini speech bills audio tokens, which speech usage does not record, so its rate per character is an estimate:
+  // 25 tokens a second at about 11 characters a second, plus the text.
+  {
+    provider: "ofox",
+    model: "google/gemini-3.8-flash-tts",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    characterRate: 20.5,
+  },
+  {
+    provider: "ofox",
+    model: "google/gemini-3.8-flash-lite-tts",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    characterRate: 13.8,
+  },
+  {
+    provider: "ofox",
+    model: "elevenlabs/eleven_v4",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    characterRate: 80,
+  },
   // The stub providers and local Kokoro bill nothing. They are priced at zero rather than left unpriced, so demo
   // runs do not show up as "spend we could not compute".
   {

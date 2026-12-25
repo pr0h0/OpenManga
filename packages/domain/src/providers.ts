@@ -116,7 +116,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
       "volcengine/doubao-seedream-5.0-pro",
       "qwen/qwen-image-3.0",
     ],
-    ttsModels: [],
+    ttsModels: ["google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-lite-tts", "elevenlabs/eleven_v4"],
     videoModels: videoModelsOf("ofox").map((m) => m.id),
   },
   {

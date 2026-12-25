@@ -7,6 +7,7 @@ import {
   FakeTTSProvider,
   GeminiTTSProvider,
   KokoroTTSProvider,
+  OfoxTTSProvider,
   OpenAITTSProvider,
   parseWav,
   pauseMs,
@@ -286,6 +287,62 @@ describe("cloud TTS providers", () => {
       .catch((x) => x);
     expect(e.code).toBe("auth");
     expect(e.message).toContain("invalid api key");
+  });
+});
+
+describe("Ofox speech", () => {
+  const speak = async (model: string, speed: number, answer: () => Response) => {
+    let body: Record<string, unknown> = {};
+    const p = new OfoxTTSProvider({
+      apiKey: "sk",
+      baseUrl: "https://api.ofox.ai/v1",
+      model,
+      fetch: (async (url: string, init: RequestInit) => {
+        expect(url).toBe("https://api.ofox.ai/v1/audio/speech");
+        body = JSON.parse(String(init.body));
+        return answer();
+      }) as unknown as typeof fetch,
+    });
+    const voices = await p.voices();
+    const r = await p.synthesize({ text: "Hi", voice: voices[0]!.id, speed });
+    return { body, r, voices };
+  };
+
+  test("Gemini models answer in PCM and take their pace as an instruction", async () => {
+    const second = () => new Response(new Uint8Array(48_000), { headers: { "content-type": "audio/L16;rate=24000" } });
+    const { body, r } = await speak("google/gemini-3.8-flash-tts", 1.5, second);
+    expect(body).toEqual({
+      model: "google/gemini-3.8-flash-tts",
+      voice: "Kore",
+      input: "Hi",
+      response_format: "pcm",
+      instructions: "Read briskly.",
+    });
+    expect(r).toMatchObject({ provider: "ofox", sampleRate: 24_000, durationMs: 1000 });
+    expect((await speak("google/gemini-3.8-flash-tts", 1, second)).body.instructions).toBeUndefined();
+  });
+
+  test.skipIf(!Bun.which("ffmpeg"))("ElevenLabs is asked for MP3, decoded to 24 kHz, with voice ids", async () => {
+    const mp3 = await new Response(
+      Bun.spawn(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=1:r=44100", "-f", "mp3", "pipe:1"], {
+        stdout: "pipe",
+      }).stdout,
+    ).bytes();
+    const { body, r, voices } = await speak(
+      "elevenlabs/eleven_v4",
+      2,
+      () => new Response(mp3, { headers: { "content-type": "audio/mpeg" } }),
+    );
+    expect(voices[0]).toMatchObject({ name: "George", gender: "male" });
+    for (const v of voices) expect(v.id).toMatch(/^[A-Za-z0-9]{20}$/);
+    expect(body).toMatchObject({
+      voice: voices[0]!.id,
+      response_format: "mp3",
+      provider_options: { elevenlabs: { voice_settings: { speed: 1.2 } } },
+    });
+    expect(body.speed).toBeUndefined();
+    expect(r.sampleRate).toBe(24_000);
+    expect(Math.abs(r.durationMs - 1000)).toBeLessThan(100);
   });
 });
 

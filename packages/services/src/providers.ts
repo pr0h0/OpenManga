@@ -30,6 +30,7 @@ import {
   FakeTTSProvider,
   GeminiTTSProvider,
   KokoroTTSProvider,
+  OfoxTTSProvider,
   OpenAITTSProvider,
   type TTSProvider,
 } from "@openmanga/audio";
@@ -162,6 +163,8 @@ function byokTts(kind: ProviderKind, cred: { apiKey: string; baseUrl: string | n
       return new GeminiTTSProvider(common);
     case "elevenlabs":
       return new ElevenLabsTTSProvider(common);
+    case "ofox":
+      return new OfoxTTSProvider(common);
     default:
       throw new ProviderError(
         kind,

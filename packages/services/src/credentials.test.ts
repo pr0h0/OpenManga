@@ -214,6 +214,7 @@ describe("model listing", () => {
           m("a/embed", "text", "/v1/embeddings"),
           m("a/film", "video", "/v1/videos"),
           m("a/painter", "image", "/v1/images/generations"),
+          m("a/voice-tts", "audio", "/v1/audio/speech"),
         ],
       });
     }) as unknown as typeof fetch);
@@ -222,10 +223,13 @@ describe("model listing", () => {
     const cred = { kind: "ofox" as const, baseUrl: null, apiKey: "sk-ofox-12345678" };
     const text = await s.listModels(cred, "text");
     expect(text).toContain("a/chat");
-    for (const id of ["a/embed", "a/film", "a/painter"]) expect(text).not.toContain(id);
+    for (const id of ["a/embed", "a/film", "a/painter", "a/voice-tts"]) expect(text).not.toContain(id);
     const image = await s.listModels(cred, "image");
     expect(image).toContain("a/painter");
     expect(image).not.toContain("a/film");
+    const tts = await s.listModels(cred, "tts");
+    expect(tts).toContain("a/voice-tts");
+    expect(tts).not.toContain("a/chat");
   });
 
   test("OpenRouter output modalities and Google model names are understood; bad keys are reported", async () => {

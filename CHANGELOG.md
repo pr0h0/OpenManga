@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Ofox** as a provider: one key for text, images (Gemini, GPT Image, Seedream, Qwen-Image, MAI) and AI video
-  (Seedance 2.0 Mini and 2.6 Flash, Wan 3.0, Hailuo 3 Max). Speech is not connected.
+- **Ofox** as a provider: one key for text, images (Gemini, GPT Image, Seedream, Qwen-Image, MAI), AI video
+  (Seedance 2.0 Mini and 2.6 Flash, Wan 3.0, Hailuo 3 Max) and narration (Gemini and ElevenLabs voices).
 
 ## [0.25.0] — 2026-12-23
 

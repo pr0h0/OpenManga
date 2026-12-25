@@ -327,7 +327,7 @@ cap that asks for confirmation before going over. An admin can also cap the whol
 | Google Gemini | `gemini-3.6-flash` | `gemini-3.1-flash-lite-image`, `gemini-2.5-flash-image`, `gemini-3.1-flash-image` | `gemini-2.5-flash-preview-tts`, `gemini-2.5-pro-preview-tts` | per-minute rate limits bite at high concurrency |
 | Anthropic | `claude-opus-5`, `claude-sonnet-5`, `claude-haiku-4-5-20251001` | — | — | good for the vision consistency check |
 | OpenRouter | `deepseek/deepseek-chat` | `google/gemini-2.5-flash-image`, `openai/gpt-image-2` | — | one key, many models |
-| Ofox | `deepseek/deepseek-v4.1-flash`, `openai/gpt-5.6-luna`, `google/gemini-3.8-flash` | `google/gemini-3.1-flash-lite-image`, `google/gemini-3.1-flash-image`, `openai/gpt-image-2`, `volcengine/doubao-seedream-5.0-pro`, `qwen/qwen-image-3.0` | — | one key, many models; also AI video (Seedance, Wan, Hailuo) |
+| Ofox | `deepseek/deepseek-v4.1-flash`, `openai/gpt-5.6-luna`, `google/gemini-3.8-flash` | `google/gemini-3.1-flash-lite-image`, `google/gemini-3.1-flash-image`, `openai/gpt-image-2`, `volcengine/doubao-seedream-5.0-pro`, `qwen/qwen-image-3.0` | `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`, `elevenlabs/eleven_v4` | one key, many models; also AI video (Seedance, Wan, Hailuo) |
 | ElevenLabs | — | — | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5` | premium narration voices |
 | OpenAI-compatible (custom URL) | any | any | any | must be a public HTTPS endpoint |
 | Kokoro (local) | — | — | bundled `Kokoro-82M` | no key, no cost, runs in Docker |
