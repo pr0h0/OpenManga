@@ -21,10 +21,12 @@ import {
   featherMask,
   framePolygon,
   layoutBubbleText,
+  measureText,
   outlinePath,
   readingOrder,
   type StripBlock,
   stripLayout,
+  wrapText,
 } from "@openmanga/domain";
 import { renderPanelArt, sharp } from "@openmanga/image-utils";
 import type { Bubble, EdgeStyle, Frame, ImageTransform, PanelEffect, PanelSeam, SfxStyle } from "@openmanga/schemas";
@@ -885,18 +887,49 @@ ${credit ? `<text x="${width / 2}" y="${(height * 0.93).toFixed(1)}" text-anchor
   );
 }
 
+/** DejaVu Sans Bold, which covers are set in, runs up to about 35% wider than `measureText`, tuned to the lettering faces. */
+const COVER_FACE = 1.35;
+
+/** A cover title's lines and font size: one line when it fits, else up to three, shrunk until they do. */
+function fitCoverTitle(title: string, width: number) {
+  const room = (width * 0.92) / COVER_FACE;
+  const longestWord = Math.max(1, ...title.split(/\s+/).map((w) => measureText(w, 1)));
+  // wrapText breaks a word wider than the room, so no size starts above what the longest word needs.
+  const cap = room / longestWord;
+  for (const [n, size] of [
+    [1, width / 8],
+    [2, width / 10],
+  ] as const) {
+    const lines = wrapText(title, room, size);
+    if (size <= cap && lines.length <= n) return { lines, size: Math.round(size) };
+  }
+  for (let size = Math.min(width / 12, cap); ; size *= 0.95) {
+    const lines = wrapText(title, room, size);
+    if (lines.length <= 3) return { lines, size: Math.floor(size) };
+  }
+}
+
 /** Cover: artwork from the model + app-composited title/subtitle/author (never model-rendered text). */
 export async function renderCover(art: Uint8Array, title: string, subtitle: string, author: string, width = 1200) {
   const height = Math.round(width * 1.5);
   const bg = await renderPanelArt(art, width, height, { focalX: 0.5, focalY: 0.5, scale: 1 });
-  const tSize = Math.round(width / (title.length > 18 ? 12 : 8));
+  const { lines, size: tSize } = fitCoverTitle(title, width);
+  const lineH = tSize * 1.1;
+  /** The largest size up to `max` at which one line fits the cover. */
+  const oneLine = (text: string, max: number) =>
+    Math.floor(Math.min(max, (width * 0.92) / COVER_FACE / measureText(text, 1)));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
 <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.65"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
 <linearGradient id="b" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.7"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>
 <rect width="${width}" height="${height * 0.32}" fill="url(#t)"/><rect y="${height * 0.8}" width="${width}" height="${height * 0.2}" fill="url(#b)"/>
-<text x="${width / 2}" y="${height * 0.13}" text-anchor="middle" font-family="'DejaVu Sans', sans-serif" font-weight="900" font-size="${tSize}" fill="#fff" stroke="#000" stroke-width="${tSize / 14}" paint-order="stroke">${esc(title)}</text>
-${subtitle ? `<text x="${width / 2}" y="${height * 0.13 + tSize}" text-anchor="middle" font-family="'DejaVu Sans', sans-serif" font-size="${Math.round(tSize / 2.6)}" fill="#fff">${esc(subtitle)}</text>` : ""}
-${author ? `<text x="${width / 2}" y="${height * 0.95}" text-anchor="middle" font-family="'DejaVu Sans', sans-serif" font-size="${Math.round(width / 30)}" fill="#fff">${esc(author)}</text>` : ""}
+${lines
+  .map(
+    (l, i) =>
+      `<text x="${width / 2}" y="${(height * 0.13 + i * lineH).toFixed(1)}" text-anchor="middle" font-family="'DejaVu Sans', sans-serif" font-weight="900" font-size="${tSize}" fill="#fff" stroke="#000" stroke-width="${tSize / 14}" paint-order="stroke">${esc(l)}</text>`,
+  )
+  .join("\n")}
+${subtitle ? `<text x="${width / 2}" y="${(height * 0.13 + (lines.length - 1) * lineH + tSize).toFixed(1)}" text-anchor="middle" font-family="'DejaVu Sans', sans-serif" font-size="${oneLine(subtitle, tSize / 2.6)}" fill="#fff">${esc(subtitle)}</text>` : ""}
+${author ? `<text x="${width / 2}" y="${height * 0.95}" text-anchor="middle" font-family="'DejaVu Sans', sans-serif" font-size="${oneLine(author, width / 30)}" fill="#fff">${esc(author)}</text>` : ""}
 </svg>`;
   return new Uint8Array(
     await sharp(bg)

@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Export covers:** a long title on an EPUB or book PDF cover now wraps to up to three lines and shrinks to fit. It used
+  to run off both sides. A long chapter title or author name is fitted too. Based on a community fork by Sean Wu.
+
 ## [0.25.0] — 2026-12-23
 
 Better support for your own speech servers and OpenRouter's image-only models, and nginx on Podman, ported from a

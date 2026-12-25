@@ -121,6 +121,38 @@ describe("deterministic compositor", () => {
     const out = await renderCover(await art(1024, 1536), "Rain City", "Chapter 1", "Author", 600);
     expect(await probeImage(out)).toMatchObject({ width: 600, height: 900 });
   });
+
+  test("a long cover title, subtitle or author stays inside the cover", async () => {
+    // Text is the only white on this art, so white at the left or right edge means a line ran off the cover.
+    const black = new Uint8Array(
+      await sharp({ create: { width: 600, height: 900, channels: 3, background: "#000" } })
+        .png()
+        .toBuffer(),
+    );
+    const inkAtEdges = async (title: string, subtitle = "", author = "") => {
+      const out = await renderCover(black, title, subtitle, author, 600);
+      const { data } = await sharp(out).greyscale().raw().toBuffer({ resolveWithObject: true });
+      let edge = 0;
+      let all = 0;
+      for (let i = 0; i < data.length; i++)
+        if (data[i]! > 128) {
+          all++;
+          if (i % 600 < 6 || i % 600 >= 594) edge++;
+        }
+      expect(all).toBeGreaterThan(0);
+      return edge;
+    };
+    for (const title of [
+      "Moonfall",
+      "MIDNIGHT WARRIORS",
+      "The Last Lighthouse Keeper of the Northern Shore",
+      "Donaudampfschifffahrtsgesellschaft",
+      "A Very Long Title That Goes On ".repeat(6).trim(),
+    ])
+      expect(await inkAtEdges(title)).toBe(0);
+    const long = "The Night the Harbour Burned and Nobody Came to Help Us";
+    expect(await inkAtEdges("Moonfall", long, long)).toBe(0);
+  });
 });
 
 describe("shaped panels", () => {
