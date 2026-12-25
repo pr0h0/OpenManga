@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Export covers:** a long title on an EPUB or book PDF cover now wraps to up to three lines and shrinks to fit. It used
+  to run off both sides. A long chapter title or author name is fitted too. Based on a community fork by Sean Wu.
 - **Narration:** a single word longer than a segment's limit (400 characters), such as a long link, is now split over
   several segments. Everything past the limit used to be dropped without a word. Found in a community fork by Sean Wu.
 - `WORKER_IDLE_STOP_SECONDS` in `.env` now reaches the containers; Docker Compose did not pass it on, so the worker
