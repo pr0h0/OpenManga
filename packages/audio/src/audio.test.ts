@@ -320,6 +320,8 @@ describe("Ofox speech", () => {
     });
     expect(r).toMatchObject({ provider: "ofox", sampleRate: 24_000, durationMs: 1000 });
     expect((await speak("google/gemini-3.8-flash-tts", 1, second)).body.instructions).toBeUndefined();
+    // A model of neither family is spoken to as OpenAI's API.
+    expect((await speak("openai/gpt-4o-mini-tts", 1.5, second)).body).toMatchObject({ voice: "marin", speed: 1.5 });
   });
 
   test.skipIf(!Bun.which("ffmpeg"))("ElevenLabs is asked for MP3, decoded to 24 kHz, with voice ids", async () => {

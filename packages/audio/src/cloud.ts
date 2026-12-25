@@ -399,19 +399,24 @@ const ELEVENLABS_STOCK_VOICES: [id: string, name: string, gender: string][] = [
 
 /**
  * Ofox `/audio/speech`: Gemini and ElevenLabs voices behind one key. Gemini answers with 24 kHz PCM and takes its pace
- * as an instruction. ElevenLabs' PCM is only 16 kHz there, so its 44.1 kHz MP3 is asked for and decoded.
+ * as an instruction. ElevenLabs' PCM is only 16 kHz there, so its 44.1 kHz MP3 is asked for and decoded. Any other
+ * model is spoken to as OpenAI's API, which the endpoint follows.
  */
 export class OfoxTTSProvider extends OpenAITTSProvider {
   private readonly eleven: boolean;
+  private readonly gemini: boolean;
   constructor(opts: CloudOpts) {
     super(opts, "ofox", "Ofox");
     this.eleven = /eleven/i.test(opts.model);
+    this.gemini = /gemini/i.test(opts.model);
   }
   override async voices(): Promise<Voice[]> {
-    if (!this.eleven) return geminiVoices();
+    if (this.gemini) return geminiVoices();
+    if (!this.eleven) return super.voices();
     return ELEVENLABS_STOCK_VOICES.map(([id, name, gender]) => ({ id, name, language: "multilingual", gender }));
   }
-  protected override format({ speed }: SynthesizeRequest): Record<string, unknown> {
+  protected override format(r: SynthesizeRequest): Record<string, unknown> {
+    const { speed } = r;
     if (this.eleven)
       return {
         response_format: "mp3",
@@ -421,6 +426,7 @@ export class OfoxTTSProvider extends OpenAITTSProvider {
               provider_options: { elevenlabs: { voice_settings: { speed: Math.min(1.2, Math.max(0.7, speed)) } } },
             }),
       };
+    if (!this.gemini) return super.format(r);
     const pace = speed > 1.1 ? "Read briskly." : speed < 0.9 ? "Read slowly and calmly." : null;
     return { response_format: "pcm", ...(pace ? { instructions: pace } : {}) };
   }
