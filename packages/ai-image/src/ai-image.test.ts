@@ -584,6 +584,13 @@ describe("ofoxImageProvider", () => {
       .generate({ prompt: "x", aspectRatio: 1, references: [] })
       .catch((e) => e);
     expect(lost.opts.usage).toEqual({ images: 1 });
+    // A page where the image should be, or no image at all: billed per image all the same.
+    for (const answers of [[link, () => new Response("<html>gone</html>")], [() => Response.json({ data: [] })]]) {
+      const e = await ofox("qwen/qwen-image-3.0", capture(answers).f)
+        .generate({ prompt: "x", aspectRatio: 1, references: [] })
+        .catch((x) => x);
+      expect(e).toMatchObject({ code: "invalid_response", usage: { images: 1 } });
+    }
     const plain = capture([() => Response.json({ data: [{ url: "http://10.0.0.1/a.png" }] })]);
     await expect(
       ofox("qwen/qwen-image-3.0", plain.f).generate({ prompt: "x", aspectRatio: 1, references: [] }),

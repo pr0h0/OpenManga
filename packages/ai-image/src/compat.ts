@@ -108,11 +108,13 @@ export abstract class JsonImageProvider implements ImageAIProvider {
     meta: { requestId: string | null; latencyMs: number; endpoint: string; referenceCount: number; quality: string },
     usage: ImageResult["usage"],
   ): Promise<ImageResult> {
-    // The request was answered, so it was billed: carry what it cost even when the answer is unusable.
+    // The request was answered, so it was billed: carry what it cost even when the answer is unusable,
+    // and the image itself, since some models are priced per image and report no tokens.
+    const billed = { ...usage, images: 1 };
     if (!b64)
       throw new ProviderError(this.provider, "invalid_response", `${this.label} response had no image`, {
         requestId: meta.requestId ?? undefined,
-        usage,
+        usage: billed,
       });
     const data = new Uint8Array(Buffer.from(b64, "base64"));
     let probed: Awaited<ReturnType<typeof probeImage>>;
@@ -121,7 +123,7 @@ export abstract class JsonImageProvider implements ImageAIProvider {
     } catch {
       throw new ProviderError(this.provider, "invalid_response", `${this.label} returned an invalid image`, {
         requestId: meta.requestId ?? undefined,
-        usage,
+        usage: billed,
       });
     }
     return {
