@@ -135,6 +135,13 @@ describe("narration segmentation", () => {
     const segs = segmentNarration(`He screamed ${word} and fell.`, 100).map((s) => s.text);
     for (const s of segs) expect(s.length).toBeLessThanOrEqual(100);
     expect(segs.join("").replace(/\s/g, "")).toBe(`Hescreamed${word}andfell.`);
+    // Emoji are two units long: pieces stay within the limit and no emoji is cut in half.
+    const emoji = segmentNarration(`a${"😀".repeat(120)}`, 100).map((s) => s.text);
+    for (const s of emoji) {
+      expect(s.length).toBeLessThanOrEqual(100);
+      expect(s).not.toMatch(/^[\udc00-\udfff]|[\ud800-\udbff]$/);
+    }
+    expect(emoji.join("")).toBe(`a${"😀".repeat(120)}`);
   });
   test("timeline accumulates", () => {
     const tl = buildTimeline("c", [

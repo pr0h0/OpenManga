@@ -45,8 +45,9 @@ function splitLong(s: string, max: number): string[] {
     if (p.length > max) {
       if (buf) out.push(buf);
       buf = "";
-      // A single word over the limit (a link, a drawn-out scream) is cut into pieces, so none of it goes unspoken.
-      const words = p.split(" ").flatMap((x) => x.match(new RegExp(`.{1,${max}}`, "gu")) ?? []);
+      // A single word over the limit (a link, a drawn-out scream) is cut into pieces, so none of it goes unspoken;
+      // a cut never lands inside an emoji.
+      const words = p.split(" ").flatMap((x) => x.match(new RegExp(`.{1,${max}}(?<![\\ud800-\\udbff])`, "g")) ?? []);
       let w = "";
       for (const word of words) {
         if (w && w.length + 1 + word.length > max) {
