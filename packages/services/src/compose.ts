@@ -891,11 +891,13 @@ ${credit ? `<text x="${width / 2}" y="${(height * 0.93).toFixed(1)}" text-anchor
 const COVER_FACE = 1.35;
 
 /** A cover title's lines and font size: one line when it fits, else up to three, shrunk until they do. */
-function fitCoverTitle(title: string, width: number) {
+function fitCoverTitle(text: string, width: number) {
+  // wrapText keeps line breaks, and four of them would never fit three lines at any size.
+  const title = text.trim().replace(/\s+/g, " ");
   const room = (width * 0.92) / COVER_FACE;
-  const longestWord = Math.max(1, ...title.split(/\s+/).map((w) => measureText(w, 1)));
+  const longestWord = Math.max(1, ...title.split(" ").map((w) => measureText(w, 1)));
   // wrapText breaks a word wider than the room, so no size starts above what the longest word needs.
-  const cap = room / longestWord;
+  const cap = (room / longestWord) * 0.999;
   for (const [n, size] of [
     [1, width / 8],
     [2, width / 10],

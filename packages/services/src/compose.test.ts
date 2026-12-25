@@ -147,6 +147,7 @@ describe("deterministic compositor", () => {
       "MIDNIGHT WARRIORS",
       "The Last Lighthouse Keeper of the Northern Shore",
       "Donaudampfschifffahrtsgesellschaft",
+      "One\nTwo\r\nThree\n\nFour\nFive",
       "A Very Long Title That Goes On ".repeat(6).trim(),
     ])
       expect(await inkAtEdges(title)).toBe(0);
