@@ -441,6 +441,7 @@ export {
   ElevenLabsTTSProvider,
   GEMINI_TTS_VOICES,
   GeminiTTSProvider,
+  OfoxTTSProvider,
   OPENAI_TTS_VOICES,
   OpenAITTSProvider,
   pcmToWav,

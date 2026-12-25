@@ -86,7 +86,7 @@ test("a long shot is made in parts of the model's longest clip, or of the part l
 });
 
 test("every direct provider's models are in its catalog entry, and unknown to the others", () => {
-  for (const kind of ["google", "kling", "runway", "minimax", "byteplus"] as const) {
+  for (const kind of ["google", "kling", "runway", "minimax", "byteplus", "ofox"] as const) {
     const ids = VIDEO_MODELS.filter((m) => m.provider === kind).map((m) => m.id);
     expect(ids.length).toBeGreaterThan(0);
     expect(providerCatalog(kind)!.videoModels).toEqual(ids);

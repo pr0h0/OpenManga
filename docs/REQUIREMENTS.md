@@ -88,7 +88,7 @@ Local TTS is opt-in twice: `TTS_ENABLED=true` (the default) and the `tts` compos
   at `HF_HOME=/cache/huggingface`.
 
 To skip it entirely, set `TTS_ENABLED=false` and leave `tts` out of `COMPOSE_PROFILES`. Narration audio can then come
-from a BYOK cloud voice provider (OpenAI, Gemini or ElevenLabs) instead.
+from a BYOK cloud voice provider (OpenAI, Gemini, ElevenLabs or Ofox) instead.
 
 ## Whisper speech recognition (profile `stt`)
 

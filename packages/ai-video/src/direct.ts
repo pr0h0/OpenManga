@@ -9,8 +9,8 @@ import type { Logger } from "@openmanga/logger";
 import type { VideoAIProvider, VideoInputImage, VideoPoll, VideoRequest, VideoResult } from "./index.ts";
 
 /**
- * Video providers' own APIs (not through fal): Google Veo on the Gemini API, Kling, Runway, MiniMax Hailuo and
- * ByteDance Seedance on BytePlus ModelArk. Request shapes follow docs/VIDEO_PROVIDERS.md §2–3; none has been called
+ * Video providers' own APIs (not through fal): Google Veo on the Gemini API, Kling, Runway, MiniMax Hailuo,
+ * ByteDance Seedance on BytePlus ModelArk, and Ofox. Request shapes follow docs/VIDEO_PROVIDERS.md §2–3; none has been called
  * with a real key yet, so each reads its answer tolerantly (the video URL wherever the answer puts it).
  */
 
@@ -444,5 +444,72 @@ export class BytePlusSeedanceProvider extends DirectVideoProvider {
 
   override async cancel(id: string) {
     await this.call("DELETE", `${this.base}/contents/generations/tasks/${id}`).catch(() => {});
+  }
+}
+
+/** Ofox's video API (Bearer key): one request shape for every model, polled by task id. */
+export class OfoxVideoProvider extends DirectVideoProvider {
+  readonly provider = "ofox";
+  protected headers() {
+    return { authorization: `Bearer ${this.opts.apiKey}` };
+  }
+
+  async submit(req: VideoRequest, signal?: AbortSignal) {
+    this.needImage(req);
+    const frame = (img: VideoInputImage, frame_type: string) => ({
+      type: "image_url",
+      image_url: { url: dataUri(img) },
+      frame_type,
+    });
+    const r = await this.call<{ id?: string }>(
+      "POST",
+      `${this.base}/videos`,
+      {
+        model: this.model,
+        prompt: req.prompt,
+        duration: req.seconds,
+        // Hailuo names its middle tier 768p and refuses 720p.
+        resolution: this.model.startsWith("minimax/") && req.resolution === "720p" ? "768p" : req.resolution,
+        aspect_ratio: req.image ? "adaptive" : req.aspect,
+        generate_audio: req.audio,
+        ...(req.image
+          ? {
+              frame_images: [
+                frame(req.image, "first_frame"),
+                ...(req.endImage ? [frame(req.endImage, "last_frame")] : []),
+              ],
+            }
+          : {}),
+        ...(req.seed != null ? { seed: req.seed } : {}),
+        // Wan stamps a watermark unless told not to.
+        ...(this.model.startsWith("alibaba/") ? { provider: { options: { dashscope: { watermark: false } } } } : {}),
+      },
+      signal,
+    );
+    if (!r?.id) throw this.fail("invalid_response", "no task id");
+    return { id: r.id };
+  }
+
+  async poll(id: string, signal?: AbortSignal): Promise<VideoPoll> {
+    const t = await this.call<{
+      status?: string;
+      mirror_urls?: string[];
+      unsigned_urls?: string[];
+      error?: { code?: string; message?: string };
+    }>("GET", `${this.base}/videos/${encodeURIComponent(id)}`, undefined, signal);
+    if (t?.status === "pending" || t?.status === "queued") return { state: "queued", position: null };
+    if (t?.status === "in_progress") return { state: "running", position: null };
+    if (t?.status === "failed" || t?.status === "cancelled" || t?.status === "expired") {
+      const m = `${t.error?.message ?? t.status}${t.error?.code ? ` (${t.error.code})` : ""}`;
+      throw this.fail(POLICY.test(m) ? "content_policy" : "invalid_response", m, { raw: t });
+    }
+    // The mirror is Ofox's own copy; the upstream link expires within a day.
+    const url = t?.mirror_urls?.[0] ?? t?.unsigned_urls?.[0];
+    if (t?.status !== "completed" || !url) throw this.fail("invalid_response", `unexpected status ${t?.status}`);
+    return { state: "done", ...(await this.download(url, false, signal)) };
+  }
+
+  override async cancel(id: string) {
+    await this.call("DELETE", `${this.base}/videos/${encodeURIComponent(id)}`).catch(() => {});
   }
 }

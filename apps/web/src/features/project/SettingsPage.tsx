@@ -378,7 +378,7 @@ export function SettingsPage() {
             </Field>
             <Field
               label="Production runs spend"
-              hint="Provider batches are half price and take up to 24 hours. Only OpenAI and Google keys batch; others (DeepSeek, Meta, OpenRouter) always run now."
+              hint="Provider batches are half price and take up to 24 hours. Only OpenAI and Google keys batch; others (DeepSeek, Meta, OpenRouter, Ofox) always run now."
             >
               <select
                 className="input"
@@ -641,7 +641,7 @@ function FallbackSection({
     ...value,
   };
   const creds = (opts.data?.credentials ?? []).filter((c) =>
-    ["openai", "google", "meta", "openrouter", "openai_compatible"].includes(c.kind),
+    ["openai", "google", "meta", "openrouter", "ofox", "openai_compatible"].includes(c.kind),
   );
   const selected = cur.credentialId ?? "";
   return (
@@ -744,6 +744,7 @@ function ConsistencySection({
       "google",
       "meta",
       "openrouter",
+      "ofox",
       "openai_compatible",
       "claude_code",
       "codex",

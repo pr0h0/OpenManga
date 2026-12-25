@@ -8,6 +8,7 @@ import {
   OpenAIImageBatchProvider,
   OpenAIImageProvider,
   OpenRouterImageProvider,
+  ofoxImageProvider,
 } from "@openmanga/ai-image";
 import {
   AnthropicTextProvider,
@@ -29,6 +30,7 @@ import {
   FakeTTSProvider,
   GeminiTTSProvider,
   KokoroTTSProvider,
+  OfoxTTSProvider,
   OpenAITTSProvider,
   type TTSProvider,
 } from "@openmanga/audio";
@@ -130,6 +132,8 @@ function byokText(
       });
     case "openai":
       return new OpenAIChatTextProvider("openai", "OpenAI", { ...common, baseUrl: base });
+    case "ofox":
+      return new OpenAIChatTextProvider("ofox", "Ofox", { ...common, baseUrl: base });
     case "chatgpt":
       // The key is the connection's current access token (renewed by CredentialService.resolve).
       return new ChatgptTextProvider({ ...common, baseUrl: base });
@@ -159,6 +163,8 @@ function byokTts(kind: ProviderKind, cred: { apiKey: string; baseUrl: string | n
       return new GeminiTTSProvider(common);
     case "elevenlabs":
       return new ElevenLabsTTSProvider(common);
+    case "ofox":
+      return new OfoxTTSProvider(common);
     default:
       throw new ProviderError(
         kind,
@@ -197,6 +203,8 @@ function byokImage(
       return new MetaImageProvider(common, c.imageSizes);
     case "openrouter":
       return new OpenRouterImageProvider({ ...common, quality: c.IMAGE_QUALITY });
+    case "ofox":
+      return ofoxImageProvider({ ...common, quality: c.IMAGE_QUALITY, sizes: c.imageSizes });
     default:
       throw new ProviderError(
         kind,
@@ -210,7 +218,7 @@ function byokImage(
 }
 
 /**
- * The batch twin of `byokImage`: null when the provider has no batch API (Meta, OpenRouter, and any custom
+ * The batch twin of `byokImage`: null when the provider has no batch API (Meta, OpenRouter, Ofox, and any custom
  * OpenAI-compatible endpoint, which may or may not implement /v1/batches — we do not assume it does).
  */
 export function byokImageBatch(

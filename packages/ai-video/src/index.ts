@@ -15,6 +15,7 @@ import {
   GeminiVeoProvider,
   KlingVideoProvider,
   MiniMaxVideoProvider,
+  OfoxVideoProvider,
   RunwayVideoProvider,
 } from "./direct.ts";
 import { FalVideoProvider } from "./fal.ts";
@@ -26,6 +27,7 @@ export {
   GeminiVeoProvider,
   KlingVideoProvider,
   MiniMaxVideoProvider,
+  OfoxVideoProvider,
   RunwayVideoProvider,
 };
 
@@ -47,6 +49,8 @@ export function videoProviderFor(
       return new MiniMaxVideoProvider(opts);
     case "byteplus":
       return new BytePlusSeedanceProvider(opts);
+    case "ofox":
+      return new OfoxVideoProvider(opts);
     default:
       return null;
   }

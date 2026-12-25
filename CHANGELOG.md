@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Ofox** as a provider: one key for text, images (Gemini, GPT Image, Seedream, Qwen-Image, MAI), AI video
+  (Seedance 2.0 Mini and 2.6 Flash, Wan 3.0, Hailuo 3 Max) and narration (Gemini and ElevenLabs voices).
+
 ### Fixed
 
 - **Export covers:** a long title on an EPUB or book PDF cover now wraps to up to three lines and shrinks to fit. It used
