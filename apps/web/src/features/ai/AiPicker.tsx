@@ -269,7 +269,7 @@ export function ModelPicker({ cap }: { cap: AiCapability }) {
           <Link to="/account" className="underline">
             Add your own API keys
           </Link>{" "}
-          to pick OpenAI, Anthropic, Google, Meta, OpenRouter, ElevenLabs and more.
+          to pick OpenAI, Anthropic, Google, Meta, OpenRouter, Ofox, ElevenLabs and more.
         </p>
       )}
     </div>

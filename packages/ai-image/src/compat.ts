@@ -13,7 +13,7 @@ import type { Logger } from "@openmanga/logger";
 import { geminiAspectFor } from "./gemini.ts";
 import type { EditImageRequest, GenerateImageRequest, ImageAIProvider, ImageInputFile, ImageResult } from "./index.ts";
 
-type BaseOpts = {
+export type BaseOpts = {
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -24,12 +24,12 @@ type BaseOpts = {
   fetch?: typeof fetch;
 };
 
-const dataUrl = (f: ImageInputFile) => `data:${f.mime};base64,${Buffer.from(f.data).toString("base64")}`;
-const MASK_NOTE =
+export const dataUrl = (f: ImageInputFile) => `data:${f.mime};base64,${Buffer.from(f.data).toString("base64")}`;
+export const MASK_NOTE =
   "An edit mask follows the image to edit: only change the areas that are transparent in the mask; keep everything else unchanged.";
 
 /** Shared JSON POST with retry, limiter and error classification for OpenAI-shaped image APIs. */
-abstract class JsonImageProvider implements ImageAIProvider {
+export abstract class JsonImageProvider implements ImageAIProvider {
   abstract readonly provider: string;
   protected abstract readonly label: string;
   readonly model: string;

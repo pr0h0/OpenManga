@@ -15,7 +15,8 @@ needs no key and is what tests and demos use. Nothing moves inside the picture.
 
 Paid models run on your own key for their provider (Account → AI providers): **fal.ai** (one key for many models), or a
 provider's own API: **Google** (Veo, on a Gemini API key), **Kling**, **Runway**, **MiniMax** (Hailuo) and **BytePlus**
-(Seedance). A Google key is checked when you save it; Kling, Runway, MiniMax and BytePlus keys cannot be checked for
+(Seedance), or **Ofox** (one key for Seedance, Wan and Hailuo, and for text and images too). A Google or Ofox key is
+checked when you save it; Kling, Runway, MiniMax and BytePlus keys cannot be checked for
 free, so a wrong one shows up as "rejected the key" on its first run, before anything is spent. fal.ai has made a real
 60 s ad (11 Seedance 1.0 Pro Fast clips at 480p, $0.58 for 60 s); the providers' own APIs have not been called with a
 real key yet: their request shapes follow the providers' docs ([VIDEO_PROVIDERS](VIDEO_PROVIDERS.md)),
@@ -44,6 +45,10 @@ Providers' own APIs:
 | Runway Gen-4 Turbo (Runway) | $0.05/s at 720p | 2–10 s; a refused clip is still billed |
 | Hailuo 02 / 2.3 (MiniMax) | ~$0.017–0.047/s | 6 or 10 s |
 | Seedance 1.5 Pro (BytePlus) | ~$0.012–0.058/s, double with sound (estimates: fal's rates) | 4–12 s, end frame |
+| Seedance 2.0 Mini (Ofox) | $0.035/s at 480p, $0.076/s at 720p, sound included | 4–15 s, end frame |
+| Seedance 2.6 Flash (Ofox) | ~$0.05/s at 480p, ~$0.10/s at 720p, ~$0.20/s at 1080p, sound included | 4–30 s, end frame |
+| Wan 3.0 (Ofox) | $0.054/s at 480p, $0.11/s at 720p, $0.21/s at 1080p, sound included | 2–30 s; cannot be cancelled once started |
+| Hailuo 3 Max (Ofox) | $0.05/s at 480p, $0.08/s at 768p, sound included | 5–15 s |
 
 Luma is not wired up: its API only takes images by public URL, and the app's images are private.
 

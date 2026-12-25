@@ -6,6 +6,7 @@ import {
   GeminiVeoProvider,
   KlingVideoProvider,
   MiniMaxVideoProvider,
+  OfoxVideoProvider,
   RunwayVideoProvider,
 } from "./direct.ts";
 import type { VideoRequest } from "./index.ts";
@@ -48,7 +49,7 @@ const opts = (model: string, baseUrl: string, fetch: typeof globalThis.fetch) =>
 });
 
 test("every direct provider kind has an adapter; other kinds have none", () => {
-  for (const k of ["fal", "google", "kling", "runway", "minimax", "byteplus"])
+  for (const k of ["fal", "google", "kling", "runway", "minimax", "byteplus", "ofox"])
     expect(videoProviderFor(k, { apiKey: "k", model: "m", baseUrl: "https://x" })).not.toBeNull();
   expect(videoProviderFor("openai", { apiKey: "k", model: "m", baseUrl: "https://x" })).toBeNull();
 });
@@ -214,5 +215,63 @@ describe("BytePlus Seedance", () => {
     expect(body.content.map((c) => c.role ?? c.type)).toEqual(["text", "first_frame"]);
     expect(body.generate_audio).toBe(true);
     expect((await p.poll("b1")).state).toBe("done");
+  });
+});
+
+describe("Ofox", () => {
+  const base = "https://api.ofox.ai/v1";
+  const post: [RegExp, () => Response] = [/^POST .*\/v1\/videos$/, () => json({ id: "t1", status: "pending" }, 202)];
+
+  test("first and last frames, the image's own shape, and the finished clip from the mirror", async () => {
+    const status = [
+      { status: "pending" },
+      { status: "in_progress" },
+      { status: "completed", unsigned_urls: ["https://up/a.mp4"], mirror_urls: ["https://cdn/a.mp4?sig=1"] },
+    ];
+    const s = stub([post, [/\/v1\/videos\/t1$/, () => json(status.shift())], [/cdn\/a\.mp4/, mp4]]);
+    const p = new OfoxVideoProvider(opts("bytedance/seedance-2.0-mini", base, s.fetch));
+    const image = req().image!;
+    expect((await p.submit(req({ endImage: image }))).id).toBe("t1");
+    const body = s.calls[0]!.body!;
+    expect(body).toMatchObject({
+      model: "bytedance/seedance-2.0-mini",
+      duration: 6,
+      resolution: "720p",
+      aspect_ratio: "adaptive",
+      generate_audio: false,
+    });
+    expect((body.frame_images as { frame_type: string }[]).map((x) => x.frame_type)).toEqual([
+      "first_frame",
+      "last_frame",
+    ]);
+    expect(body).not.toHaveProperty("provider");
+    expect((await p.poll("t1")).state).toBe("queued");
+    expect((await p.poll("t1")).state).toBe("running");
+    expect((await p.poll("t1")).state).toBe("done");
+    expect(s.calls.at(-1)!.headers).toEqual({});
+  });
+
+  test("words only keep the asked shape; Hailuo's 768p and Wan's watermark switch are sent", async () => {
+    const s = stub([post]);
+    await new OfoxVideoProvider(opts("minimax/hailuo-3-max", base, s.fetch)).submit(
+      req({ image: null, aspect: "9:16" }),
+    );
+    expect(s.calls[0]!.body).toMatchObject({ resolution: "768p", aspect_ratio: "9:16" });
+    expect(s.calls[0]!.body).not.toHaveProperty("frame_images");
+    await new OfoxVideoProvider(opts("alibaba/wan-3.0", base, s.fetch)).submit(req());
+    expect(s.calls[1]!.body).toMatchObject({ provider: { options: { dashscope: { watermark: false } } } });
+  });
+
+  test("a moderated clip is a policy refusal, other failures and an empty balance are not", async () => {
+    const failed = (code: string) =>
+      new OfoxVideoProvider(
+        opts("alibaba/wan-3.0", base, stub([[/videos/, () => json({ status: "failed", error: { code } })]]).fetch),
+      ).poll("t1");
+    await expect(failed("input_moderation_failed")).rejects.toMatchObject({ code: "content_policy" });
+    await expect(failed("expired")).rejects.toMatchObject({ code: "invalid_response" });
+    const broke = stub([[/videos/, () => json({ error: { code: "insufficient_credits", message: "top up" } }, 402)]]);
+    await expect(new OfoxVideoProvider(opts("alibaba/wan-3.0", base, broke.fetch)).submit(req())).rejects.toMatchObject(
+      { code: "quota" },
+    );
   });
 });

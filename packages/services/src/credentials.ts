@@ -537,6 +537,10 @@ export class CredentialService {
       // fal has no model list per key; reading one model's price needs a valid key and costs nothing.
       url = "https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/bytedance/seedance/v1/pro/fast/image-to-video";
       headers = { authorization: `Key ${cred.apiKey}` };
+    } else if (cred.kind === "ofox" && !cap) {
+      // Ofox lists its models to anyone, so the list says nothing about the key; the balance needs a valid one.
+      url = `${base}/user/balance`;
+      headers = { authorization: `Bearer ${cred.apiKey}` };
     } else if (cred.kind === "elevenlabs") {
       url = `${base}/v1/models`;
       headers = { "xi-api-key": cred.apiKey };
@@ -571,7 +575,7 @@ export class CredentialService {
     if (!res.ok)
       throw new CredentialError(`${cat.label} model list failed (HTTP ${res.status}): ${text.slice(0, 200)}`);
     let json: {
-      data?: { id?: string; architecture?: { output_modalities?: string[] } }[];
+      data?: { id?: string; architecture?: { output_modalities?: string[] }; supported_endpoints?: string[] }[];
       models?: { name?: string; supportedGenerationMethods?: string[]; slug?: string; visibility?: string }[];
     } = {};
     try {
@@ -579,7 +583,10 @@ export class CredentialService {
     } catch {
       throw new CredentialError(`${cat.label} returned an unexpected model list`);
     }
-    if (cred.kind === "fal") return [];
+    if (cred.kind === "fal" || (cred.kind === "ofox" && !cap)) return [];
+    // Ofox also lists video, speech and embedding models, and GPT models without chat completions: none can write text.
+    if (cred.kind === "ofox" && cap === "text")
+      json.data = json.data?.filter((m) => m.supported_endpoints?.includes("/v1/chat/completions"));
     if (Array.isArray(json))
       return (json as { model_id?: string; can_do_text_to_speech?: boolean }[])
         .filter((m) => m.model_id)

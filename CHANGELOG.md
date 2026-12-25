@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Ofox** as a provider: one key for text, images (Gemini, GPT Image, Seedream, Qwen-Image, MAI) and AI video
+  (Seedance 2.0 Mini and 2.6 Flash, Wan 3.0, Hailuo 3 Max). Speech is not connected.
+
 ## [0.25.0] — 2026-12-23
 
 Better support for your own speech servers and OpenRouter's image-only models, and nginx on Podman, ported from a

@@ -14,6 +14,7 @@ import { mockImagePng, scenarioFromText } from "@openmanga/testing";
 export * from "./batch.ts";
 export { MetaImageProvider, OpenRouterImageProvider } from "./compat.ts";
 export { GEMINI_ASPECTS, GeminiImageProvider, geminiAspectFor } from "./gemini.ts";
+export { ofoxImageProvider } from "./ofox.ts";
 
 export type ImageInputFile = { data: Uint8Array; mime: string; label: string };
 
@@ -91,12 +92,18 @@ const extFor = (mime: string) => (mime === "image/webp" ? "webp" : mime === "ima
 
 /** OpenAI Images API (gpt-image-2). The only module that knows OpenAI request formats. */
 export class OpenAIImageProvider implements ImageAIProvider {
-  readonly provider = "openai";
+  readonly provider: string;
   readonly model: string;
+  private readonly label: string;
   private readonly limiter: ConcurrencyLimiter;
 
   constructor(
     private readonly opts: {
+      /** Who serves the model, when it is not OpenAI itself (a gateway with the same API). */
+      provider?: string;
+      label?: string;
+      /** For models that refuse the `quality` field. */
+      noQuality?: boolean;
       apiKey: string;
       baseUrl: string;
       model: string;
@@ -110,6 +117,8 @@ export class OpenAIImageProvider implements ImageAIProvider {
     },
   ) {
     if (!opts.apiKey) throw new Error("OPENAI_API_KEY is not configured");
+    this.provider = opts.provider ?? "openai";
+    this.label = opts.label ?? "OpenAI";
     this.model = opts.model;
     this.limiter = new ConcurrencyLimiter(opts.maxConcurrency);
   }
@@ -128,7 +137,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
           model: this.model,
           prompt: input.prompt,
           size: sizeStr,
-          quality,
+          ...(this.opts.noQuality ? {} : { quality }),
           n: 1,
           output_format: "png",
         }),
@@ -140,7 +149,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
       form.set("model", this.model);
       form.set("prompt", input.prompt);
       form.set("size", sizeStr);
-      form.set("quality", quality);
+      if (!this.opts.noQuality) form.set("quality", quality);
       form.set("n", "1");
       form.set("output_format", "png");
       for (const [i, r] of input.references.entries()) {
@@ -160,7 +169,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
       form.set("model", this.model);
       form.set("prompt", input.prompt);
       form.set("size", sizeStr);
-      form.set("quality", quality);
+      if (!this.opts.noQuality) form.set("quality", quality);
       form.set("n", "1");
       form.set("output_format", "png");
       form.append(
@@ -189,7 +198,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
       baseMs: 2000,
       onRetry: (e, attempt, delay) => {
         if (e.code === "rate_limited") this.limiter.cooldown(delay);
-        this.opts.logger?.warn("openai image retry", {
+        this.opts.logger?.warn(`${this.provider} image retry`, {
           code: e.code,
           attempt,
           delayMs: Math.round(delay),
@@ -232,7 +241,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
       json = JSON.parse(text) as OpenAIImageResponse;
     } catch {
       if (res.ok)
-        throw new ProviderError(this.provider, "invalid_response", "OpenAI returned non-JSON body", {
+        throw new ProviderError(this.provider, "invalid_response", `${this.label} returned non-JSON body`, {
           requestId: requestId ?? undefined,
         });
     }
@@ -245,7 +254,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
       throw new ProviderError(
         this.provider,
         isPolicy ? "content_policy" : classifyHttpStatus(res.status),
-        `OpenAI HTTP ${res.status}: ${msg}`,
+        `${this.label} HTTP ${res.status}: ${msg}`,
         {
           status: res.status,
           retryAfterMs: parseRetryAfter(res.headers.get("retry-after")),
@@ -264,7 +273,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
     };
     const b64 = json.data?.[0]?.b64_json;
     if (!b64)
-      throw new ProviderError(this.provider, "invalid_response", "OpenAI response had no image data", {
+      throw new ProviderError(this.provider, "invalid_response", `${this.label} response had no image data`, {
         requestId: requestId ?? undefined,
         usage: billed,
       });
@@ -273,7 +282,7 @@ export class OpenAIImageProvider implements ImageAIProvider {
     try {
       probed = await probeImage(data);
     } catch {
-      throw new ProviderError(this.provider, "invalid_response", "OpenAI returned an invalid image", {
+      throw new ProviderError(this.provider, "invalid_response", `${this.label} returned an invalid image`, {
         requestId: requestId ?? undefined,
         usage: billed,
       });
