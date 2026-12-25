@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `WORKER_IDLE_STOP_SECONDS` in `.env` now reaches the containers; Docker Compose did not pass it on, so the worker
+  always used 300. Found in a community fork by kdvops.
+
 ## [0.25.0] — 2026-12-23
 
 Better support for your own speech servers and OpenRouter's image-only models, and nginx on Podman, ported from a
