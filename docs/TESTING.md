@@ -12,7 +12,7 @@ service, which speaks the real provider wire formats.
 | Deployment smoke | `bun scripts/smoke.ts http://nginx` | a running stack |
 
 Run them inside a container to keep the host clean: `./scripts/bunx.sh <cmd>` mounts the repo into
-`oven/bun:1.4-debian` and caches installs in the `openmanga-bun-cache` volume (`OM_ENV_FILE` and `OM_DOCKER_ARGS`
+`oven/bun:1.5-debian` and caches installs in the `openmanga-bun-cache` volume (`OM_ENV_FILE` and `OM_DOCKER_ARGS`
 are passed through). It joins a Docker network only when you name one in `OM_NETWORK`, e.g.
 `OM_NETWORK=openmanga_internal` to reach the compose stack's `postgres` and `redis`; never point tests at a
 production stack's network. If installs fail with `EACCES` on `/cache`, the volume belongs to another user:
@@ -148,7 +148,7 @@ exports (page PNG, webtoon, PDF, narration audio, zip package), CDN authorizatio
 variant, 404 on the raw protected path) and usage accounting.
 
 ```bash
-docker run --rm --network openmanga_edge -v "$PWD":/repo -w /repo oven/bun:1.4-debian bun scripts/smoke.ts http://nginx
+docker run --rm --network openmanga_edge -v "$PWD":/repo -w /repo oven/bun:1.5-debian bun scripts/smoke.ts http://nginx
 ```
 
 Because there are no server provider keys, the AI steps need a source: either the server runs with `AI_MOCK_MODE=true`,
