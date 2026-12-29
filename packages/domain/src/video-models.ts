@@ -11,7 +11,7 @@ export type VideoModel = {
   /** The id runs record and the adapter calls (a fal endpoint id for fal). */
   id: string;
   /** Who runs it: this server, fal.ai, or a provider's own API (a ProviderKind with this model in its videoModels). */
-  provider: "local" | "fal" | "google" | "kling" | "runway" | "minimax" | "byteplus";
+  provider: "local" | "fal" | "google" | "kling" | "runway" | "minimax" | "byteplus" | "ofox";
   label: string;
   /** Whether it animates a starting image, writes a clip from the prompt alone, or both. */
   imageToVideo: boolean;
@@ -290,6 +290,73 @@ export const VIDEO_MODELS: VideoModel[] = [
       "1080p": { silent: 0.0583, audio: 0.1166 },
     },
     note: "ByteDance's own API (ModelArk): realistic and anime, end frame, sound. Prices are estimates.",
+  },
+  // Ofox (one key, many models): prices from ofox.ai's model pages (2026-12); sound costs nothing extra.
+  {
+    id: "bytedance/seedance-2.0-mini",
+    provider: "ofox",
+    label: "Seedance 2.0 Mini (Ofox)",
+    imageToVideo: true,
+    textToVideo: true,
+    durations: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    resolutions: ["480p", "720p"],
+    aspects: ["16:9", "9:16", "1:1"],
+    endFrame: true,
+    audio: true,
+    pricePerSecond: { "480p": { silent: 0.0352, audio: 0.0352 }, "720p": { silent: 0.0756, audio: 0.0756 } },
+    note: "The cheapest Seedance on Ofox: end frame, sound included.",
+  },
+  {
+    id: "bytedance/seedance-2.6-flash",
+    provider: "ofox",
+    label: "Seedance 2.6 Flash (Ofox)",
+    imageToVideo: true,
+    textToVideo: true,
+    durations: [4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30],
+    resolutions: ["480p", "720p", "1080p"],
+    aspects: ["16:9", "9:16", "1:1"],
+    endFrame: true,
+    audio: true,
+    // Its standard rate is 1.05 × the listed price (a launch discount applies at times).
+    pricePerSecond: {
+      "480p": { silent: 0.0504, audio: 0.0504 },
+      "720p": { silent: 0.1021, audio: 0.1021 },
+      "1080p": { silent: 0.2041, audio: 0.2041 },
+    },
+    note: "Newest fast Seedance: up to 30 s in one clip, end frame, sound included.",
+  },
+  {
+    id: "alibaba/wan-3.0",
+    provider: "ofox",
+    label: "Wan 3.0 (Ofox)",
+    imageToVideo: true,
+    textToVideo: true,
+    durations: [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30],
+    resolutions: ["480p", "720p", "1080p"],
+    aspects: ["16:9", "9:16", "1:1"],
+    endFrame: false,
+    audio: true,
+    pricePerSecond: {
+      "480p": { silent: 0.054, audio: 0.054 },
+      "720p": { silent: 0.11, audio: 0.11 },
+      "1080p": { silent: 0.21, audio: 0.21 },
+    },
+    note: "General purpose, 2 to 30 s, sound included. A started clip cannot be cancelled.",
+  },
+  {
+    id: "minimax/hailuo-3-max",
+    provider: "ofox",
+    label: "Hailuo 3 Max (Ofox)",
+    imageToVideo: true,
+    textToVideo: true,
+    durations: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    // 720p is Hailuo's 768p.
+    resolutions: ["480p", "720p"],
+    aspects: ["16:9", "9:16", "1:1"],
+    endFrame: false,
+    audio: true,
+    pricePerSecond: { "480p": { silent: 0.05, audio: 0.05 }, "720p": { silent: 0.08, audio: 0.08 } },
+    note: "Hailuo at 768p, 5 to 15 s, sound included.",
   },
 ];
 

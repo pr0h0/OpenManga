@@ -182,6 +182,124 @@ export const DEFAULT_RATE_SNAPSHOTS: Omit<RateSnapshot, "id">[] = [
     imageInputRate: 0.5,
     imageOutputRate: 60,
   },
+  // Ofox, from its public model list (2026-12).
+  {
+    provider: "ofox",
+    model: "deepseek/deepseek-v4.1-flash",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0.3,
+    cachedInputRate: 0.006,
+    textOutputRate: 1.2,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+  },
+  {
+    provider: "ofox",
+    model: "openai/gpt-5.6-luna",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0.2,
+    cachedInputRate: 0.02,
+    textOutputRate: 1.2,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+  },
+  {
+    provider: "ofox",
+    model: "google/gemini-3.8-flash",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 1.5,
+    cachedInputRate: 0.15,
+    textOutputRate: 7.5,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+  },
+  {
+    provider: "ofox",
+    model: "google/gemini-3.1-flash-lite-image",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0.25,
+    cachedInputRate: 0.25,
+    textOutputRate: 1.5,
+    imageInputRate: 0.25,
+    imageOutputRate: 30,
+  },
+  {
+    provider: "ofox",
+    model: "google/gemini-3.1-flash-image",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0.5,
+    cachedInputRate: 0.5,
+    textOutputRate: 3,
+    imageInputRate: 0.5,
+    imageOutputRate: 60,
+  },
+  {
+    provider: "ofox",
+    model: "openai/gpt-image-2",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 5,
+    cachedInputRate: 1.25,
+    textOutputRate: 0,
+    imageInputRate: 8,
+    imageOutputRate: 30,
+  },
+  {
+    provider: "ofox",
+    model: "volcengine/doubao-seedream-5.0-pro",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    imageUnitRate: 0.086,
+  },
+  {
+    provider: "ofox",
+    model: "qwen/qwen-image-3.0",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    imageUnitRate: 0.03,
+  },
+  // Gemini speech bills audio tokens, which speech usage does not record, so its rate per character is an estimate:
+  // 25 tokens a second at about 11 characters a second, plus the text.
+  {
+    provider: "ofox",
+    model: "google/gemini-3.8-flash-tts",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    characterRate: 20.5,
+  },
+  {
+    provider: "ofox",
+    model: "google/gemini-3.8-flash-lite-tts",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    characterRate: 13.8,
+  },
+  {
+    provider: "ofox",
+    model: "elevenlabs/eleven_v4",
+    effectiveFrom: "2026-12-01T00:00:00Z",
+    textInputRate: 0,
+    cachedInputRate: 0,
+    textOutputRate: 0,
+    imageInputRate: 0,
+    imageOutputRate: 0,
+    characterRate: 80,
+  },
   // The stub providers and local Kokoro bill nothing. They are priced at zero rather than left unpriced, so demo
   // runs do not show up as "spend we could not compute".
   {
@@ -233,7 +351,7 @@ export const DEFAULT_RATE_SNAPSHOTS: Omit<RateSnapshot, "id">[] = [
 /**
  * Providers with an asynchronous batch API: submit many requests, collect within 24h, pay half. DeepSeek is
  * absent deliberately — it discounts by time of day (off-peak windows), not through a batch endpoint, so there
- * is nothing to submit to. Meta and OpenRouter expose no batch API.
+ * is nothing to submit to. Meta, OpenRouter and Ofox expose no batch API.
  */
 // Anthropic has a Message Batches API but no implementation here yet, so it is deliberately absent: promising a
 // discount and then quietly running the job interactively is worse than refusing to batch it.
@@ -282,6 +400,8 @@ export function imageUnitUsage(provider: string, quality?: string | null): Usage
   if (provider === "google") return one(950, 2000, 1120);
   if (provider === "openai" || provider === "openai_compatible")
     return one(1000, 300, quality === "high" ? 6400 : quality === "medium" ? 1600 : 175);
+  // Ofox serves both token-priced families: Gemini's tokens, or GPT Image's when its quality costs more.
+  if (provider === "ofox") return one(1000, 2000, quality === "high" ? 6400 : quality === "medium" ? 1600 : 1120);
   return one(1200, 300, 400);
 }
 

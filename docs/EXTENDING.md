@@ -69,12 +69,14 @@ adapter is in the wrong place.
 
    Follow the nearest existing shape rather than starting from scratch:
    - **OpenAI-compatible chat** — reuse `OpenAIChatTextProvider` (`packages/ai-text/src/meta.ts`) by passing a kind and
-     label; no new class needed. `google`, `openrouter`, `openai` and `openai_compatible` all do this.
+     label; no new class needed. `google`, `openrouter`, `ofox`, `openai` and `openai_compatible` all do this.
    - **A genuinely different text protocol** — `AnthropicTextProvider` (`packages/ai-text/src/anthropic.ts`) is the
      model: it hoists system messages into a top-level `system` field and assembles streamed deltas into the same
      `TextResult`.
    - **An OpenAI-shaped image API** — extend `JsonImageProvider` in `packages/ai-image/src/compat.ts`, which already
      supplies the retrying, concurrency-limited POST. `MetaImageProvider` and `OpenRouterImageProvider` do.
+   - **A gateway that serves other providers' APIs** — `ofoxImageProvider` (`packages/ai-image/src/ofox.ts`) picks an
+     existing adapter by model name.
    - **A non-OpenAI image API** — `GeminiImageProvider` (`packages/ai-image/src/gemini.ts`) is standalone.
    - **Cloud voice** — extend `CloudTTS` in `packages/audio/src/cloud.ts` and implement `request()`; return raw PCM and
      let `pcmToWav` wrap it. Every voice provider must hand back **24 kHz mono WAV** so segments concatenate with

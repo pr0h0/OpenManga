@@ -131,7 +131,7 @@ while it does.
 | Google (Gemini) | yes | |
 | DeepSeek | **no** | discounts by time of day instead — peak is 01:00–04:00 and 06:00–10:00 UTC, Mon–Fri, and off-peak is half price with no API change |
 | Anthropic | not yet | has a batch API; no implementation here, so it is not offered rather than quietly running at full price |
-| Meta, OpenRouter | **no** | no batch API |
+| Meta, OpenRouter, Ofox | **no** | no batch API |
 
 A batch request on a key that cannot batch is refused with a 400 that says so, rather than quietly running at full
 price. (In `AI_MOCK_MODE` it runs normally.)

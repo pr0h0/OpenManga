@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ProviderError } from "@openmanga/domain";
+import { sharp } from "@openmanga/image-utils";
 import { mockImagePng } from "@openmanga/testing";
 import {
   FakeImageAIProvider,
@@ -8,6 +9,7 @@ import {
   MetaImageProvider,
   OpenAIImageProvider,
   OpenRouterImageProvider,
+  ofoxImageProvider,
 } from "./index.ts";
 
 const sizes = [
@@ -487,5 +489,112 @@ describe("MetaImageProvider and OpenRouterImageProvider", () => {
       .generate({ prompt: "x", aspectRatio: 1, references: [] })
       .catch((x) => x);
     expect([me.code, me.retryable]).toEqual(["content_policy", false]);
+  });
+});
+
+describe("ofoxImageProvider", () => {
+  const base = "https://api.ofox.ai/v1";
+  const ofox = (model: string, f: typeof fetch) =>
+    ofoxImageProvider({
+      apiKey: "sk-ofox",
+      baseUrl: base,
+      model,
+      quality: "low",
+      sizes,
+      timeoutMs: 5000,
+      maxConcurrency: 2,
+      retries: 1,
+      fetch: f,
+    });
+  const file = async (label: string, mime = "image/png") => {
+    const png = await mockImagePng({ width: 64, height: 96, prompt: label });
+    return { data: mime === "image/webp" ? new Uint8Array(await sharp(png).webp().toBuffer()) : png, mime, label };
+  };
+  const json = (init: RequestInit) => JSON.parse(String(init.body)) as Record<string, unknown>;
+
+  test("Gemini models go through Ofox's Gemini endpoint, reported as Ofox", async () => {
+    const png = Buffer.from(await mockImagePng({ width: 64, height: 64, prompt: "x" })).toString("base64");
+    const { f, seen } = capture([
+      () => Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: png } }] } }] }),
+    ]);
+    const r = await ofox("google/gemini-3.1-flash-image", f).generate({ prompt: "x", aspectRatio: 1, references: [] });
+    expect(seen[0]!.url).toBe("https://api.ofox.ai/gemini/v1beta/models/google/gemini-3.1-flash-image:generateContent");
+    expect(r).toMatchObject({ provider: "ofox", model: "google/gemini-3.1-flash-image" });
+  });
+
+  test("GPT Image edits upload PNG references with a quality; other families get no quality", async () => {
+    const { f, seen } = capture([okResponse]);
+    const r = await ofox("openai/gpt-image-2", f).edit({
+      prompt: "fix",
+      target: await file("target"),
+      mask: await file("mask"),
+      references: [await file("hero", "image/webp")],
+    });
+    expect(seen[0]!.url).toBe(`${base}/images/edits`);
+    const form = seen[0]!.init.body as FormData;
+    expect((form.getAll("image[]") as File[]).map((x) => x.type)).toEqual(["image/png", "image/png"]);
+    expect(form.get("quality")).toBe("low");
+    expect(form.get("mask")).not.toBeNull();
+    expect(r.provider).toBe("ofox");
+    await ofox("microsoft/mai-image-2.6", f).generate({ prompt: "x", aspectRatio: 1, references: [] });
+    expect(json(seen[1]!.init)).not.toHaveProperty("quality");
+    const denied = capture([() => Response.json({ error: { message: "Insufficient balance" } }, { status: 402 })]);
+    await expect(
+      ofox("openai/gpt-image-2", denied.f).generate({ prompt: "x", aspectRatio: 1, references: [] }),
+    ).rejects.toMatchObject({ code: "quota", provider: "ofox", message: "Ofox HTTP 402: Insufficient balance" });
+  });
+
+  test("Seedream takes references in `image`: exact size on Pro, a preset and a worded shape on the others", async () => {
+    const { f, seen } = capture([okResponse]);
+    const hero = await file("hero");
+    await ofox("volcengine/doubao-seedream-5.0-pro", f).edit({
+      prompt: "fix",
+      target: await file("target"),
+      mask: await file("mask"),
+      references: [hero],
+    });
+    expect(seen[0]!.url).toBe(`${base}/images/generations`);
+    const pro = json(seen[0]!.init);
+    expect(pro).toMatchObject({ size: "1024x1536" });
+    expect(pro.image).toHaveLength(3);
+    expect(pro.prompt).toContain("Image 2 is the edit mask");
+    expect(pro.prompt).toContain("Image 3 is a reference: hero");
+    expect(pro).not.toHaveProperty("n");
+    await ofox("volcengine/doubao-seedream-5.5", f).generate({ prompt: "x", aspectRatio: 16 / 9, references: [] });
+    expect(json(seen[1]!.init)).toMatchObject({ size: "2K", output_format: "png" });
+    expect(json(seen[1]!.init).prompt).toContain("16:9");
+  });
+
+  test("Qwen gets at most three images and its answer is downloaded, without paying twice for a failed download", async () => {
+    const link = () => Response.json({ data: [{ url: "https://oss.example.com/a.png?Expires=1" }] });
+    const picture = async () => new Response(await mockImagePng({ width: 64, height: 64, prompt: "q" }));
+    const broken = () => new Response("", { status: 503 });
+    const { f, seen } = capture([link, broken, picture]);
+    const refs = await Promise.all(["a", "b", "c", "d"].map((l) => file(l)));
+    const r = await ofox("qwen/qwen-image-3.0", f).generate({ prompt: "x", aspectRatio: 1, references: refs });
+    const body = json(seen[0]!.init);
+    expect(body.input_images).toHaveLength(3);
+    expect(body.prompt).not.toContain("reference: d");
+    expect(r).toMatchObject({ width: 64, request: { referenceCount: 3 } });
+    // The key stays with Ofox: the link is on someone else's host.
+    expect(seen.map((s) => s.url)).toEqual([`${base}/images/generations`, ...Array(2).fill(seen[1]!.url)]);
+    expect(seen[1]!.init.headers).toBeUndefined();
+
+    const lost = await ofox("qwen/qwen-image-3.0", capture([link, broken]).f)
+      .generate({ prompt: "x", aspectRatio: 1, references: [] })
+      .catch((e) => e);
+    expect(lost.opts.usage).toEqual({ images: 1 });
+    // A page where the image should be, or no image at all: billed per image all the same.
+    for (const answers of [[link, () => new Response("<html>gone</html>")], [() => Response.json({ data: [] })]]) {
+      const e = await ofox("qwen/qwen-image-3.0", capture(answers).f)
+        .generate({ prompt: "x", aspectRatio: 1, references: [] })
+        .catch((x) => x);
+      expect(e).toMatchObject({ code: "invalid_response", usage: { images: 1 } });
+    }
+    const plain = capture([() => Response.json({ data: [{ url: "http://10.0.0.1/a.png" }] })]);
+    await expect(
+      ofox("qwen/qwen-image-3.0", plain.f).generate({ prompt: "x", aspectRatio: 1, references: [] }),
+    ).rejects.toMatchObject({ code: "invalid_response" });
+    expect(plain.seen).toHaveLength(1);
   });
 });
