@@ -198,6 +198,40 @@ describe("model listing", () => {
     expect(urls).toEqual(["https://openrouter.ai/api/v1/images/models", "https://openrouter.ai/api/v1/models"]);
   });
 
+  test("Ofox: the key is checked on the balance (its model list is public), and only chat models write text", async () => {
+    const urls: string[] = [];
+    const s = new CredentialService({} as Database, cfg, (async (url: string) => {
+      urls.push(url);
+      if (url.endsWith("/user/balance")) return Response.json({ error: "unauthorized" }, { status: 401 });
+      const m = (id: string, output: string, endpoint: string) => ({
+        id,
+        architecture: { output_modalities: [output] },
+        supported_endpoints: [endpoint],
+      });
+      return Response.json({
+        data: [
+          m("a/chat", "text", "/v1/chat/completions"),
+          m("a/embed", "text", "/v1/embeddings"),
+          m("a/film", "video", "/v1/videos"),
+          m("a/painter", "image", "/v1/images/generations"),
+          m("a/voice-tts", "audio", "/v1/audio/speech"),
+        ],
+      });
+    }) as unknown as typeof fetch);
+    await expect(s.create("u1", { kind: "ofox", label: "", apiKey: "sk-wrong-key" })).rejects.toThrow("rejected");
+    expect(urls).toEqual(["https://api.ofox.ai/v1/user/balance"]);
+    const cred = { kind: "ofox" as const, baseUrl: null, apiKey: "sk-ofox-12345678" };
+    const text = await s.listModels(cred, "text");
+    expect(text).toContain("a/chat");
+    for (const id of ["a/embed", "a/film", "a/painter", "a/voice-tts"]) expect(text).not.toContain(id);
+    const image = await s.listModels(cred, "image");
+    expect(image).toContain("a/painter");
+    expect(image).not.toContain("a/film");
+    const tts = await s.listModels(cred, "tts");
+    expect(tts).toContain("a/voice-tts");
+    expect(tts).not.toContain("a/chat");
+  });
+
   test("OpenRouter output modalities and Google model names are understood; bad keys are reported", async () => {
     const or = svc({ data: [{ id: "x/painter", architecture: { output_modalities: ["image"] } }, { id: "x/chat" }] });
     const orCred = { kind: "openrouter" as const, baseUrl: null, apiKey: "sk-or-12345678" };

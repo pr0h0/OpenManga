@@ -66,6 +66,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   deepseek: "DeepSeek",
   anthropic: "Anthropic",
   openrouter: "OpenRouter",
+  ofox: "Ofox",
   elevenlabs: "ElevenLabs",
   mock: "Mock",
 };

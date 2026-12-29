@@ -8,6 +8,7 @@ export type ProviderKind =
   | "google"
   | "meta"
   | "openrouter"
+  | "ofox"
   | "elevenlabs"
   | "fal"
   | "kling"
@@ -101,6 +102,22 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     imageModels: ["google/gemini-2.5-flash-image", "openai/gpt-image-2"],
     ttsModels: [],
     videoModels: [],
+  },
+  {
+    kind: "ofox",
+    label: "Ofox",
+    baseUrl: "https://api.ofox.ai/v1",
+    keyUrl: "https://app.ofox.ai/manage/api-keys",
+    textModels: ["deepseek/deepseek-v4.1-flash", "openai/gpt-5.6-luna", "google/gemini-3.8-flash"],
+    imageModels: [
+      "google/gemini-3.1-flash-lite-image",
+      "google/gemini-3.1-flash-image",
+      "openai/gpt-image-2",
+      "volcengine/doubao-seedream-5.0-pro",
+      "qwen/qwen-image-3.0",
+    ],
+    ttsModels: ["google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-lite-tts", "elevenlabs/eleven_v4"],
+    videoModels: videoModelsOf("ofox").map((m) => m.id),
   },
   {
     kind: "elevenlabs",

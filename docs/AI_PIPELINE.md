@@ -80,7 +80,7 @@ See [WITHOUT_API_KEYS](WITHOUT_API_KEYS.md). Timeouts and concurrency for whiche
 `IMAGE_QUALITY=low` and the output size menu to `IMAGE_SIZES`.
 
 **Bring your own key (BYOK) and per-run model choice.** Users add provider keys in Account → AI providers (DeepSeek,
-OpenAI, Anthropic, Google, Meta, OpenRouter, ElevenLabs, or any public-HTTPS OpenAI-compatible endpoint). Keys are
+OpenAI, Anthropic, Google, Meta, OpenRouter, Ofox, ElevenLabs, or any public-HTTPS OpenAI-compatible endpoint). Keys are
 verified by listing models, encrypted with AES-256-GCM, never returned (only `…last4`), redacted from logs, and usable
 only by their owner — checked again in the worker (`docs/SECURITY.md` has the encryption and rotation detail). Every
 text/image generation and narration synthesis accepts `ai: { credentialId, provider?, model? }`; the choice is
@@ -97,9 +97,9 @@ the fakes. Unpriced models record tokens at $0 until an admin adds a rate snapsh
 
 | Capability | Implementations (`packages/ai-text`, `packages/ai-image`, `packages/audio`) |
 | --- | --- |
-| Text | DeepSeek native; Anthropic Messages (streamed); OpenAI-style streaming chat for OpenAI, OpenRouter, Meta, Google (`/v1beta/openai`) and custom endpoints |
-| Images | OpenAI Images; Gemini `generateContent`; Meta `muse-image-1.0` (`/images/generations`, references and edits through `/images/edits` as data URLs, masks as an instructed extra image, flat $0.01/image via `image_unit_rate`); OpenRouter (Gemini and GPT chat models through chat completions with `modalities: ["image","text"]`; image-only models such as `openai/gpt-image-2`, Seedream and Flux through `POST /images`, with references and masks as `input_references` and `IMAGE_QUALITY` passed on) |
-| Voice | Kokoro (local, the default); OpenAI `/audio/speech` (PCM); custom endpoints with the same API (WAV, MP3, Ogg or FLAC answers are decoded, voices read from `/audio/voices` or `/voices`); Gemini TTS (L16); ElevenLabs (`pcm_24000`) — all wrapped as 24 kHz mono WAV so they concatenate with Kokoro |
+| Text | DeepSeek native; Anthropic Messages (streamed); OpenAI-style streaming chat for OpenAI, OpenRouter, Ofox, Meta, Google (`/v1beta/openai`) and custom endpoints |
+| Images | OpenAI Images; Gemini `generateContent`; Meta `muse-image-1.0` (`/images/generations`, references and edits through `/images/edits` as data URLs, masks as an instructed extra image, flat $0.01/image via `image_unit_rate`); OpenRouter (Gemini and GPT chat models through chat completions with `modalities: ["image","text"]`; image-only models such as `openai/gpt-image-2`, Seedream and Flux through `POST /images`, with references and masks as `input_references` and `IMAGE_QUALITY` passed on); Ofox (Gemini models through its Gemini endpoint, GPT Image and MAI through the OpenAI Images API, Seedream and Qwen-Image through `/images/generations` with references as `image` / `input_images`; Qwen takes 3 images, so further references are left out) |
+| Voice | Kokoro (local, the default); OpenAI `/audio/speech` (PCM); custom endpoints with the same API (WAV, MP3, Ogg or FLAC answers are decoded, voices read from `/audio/voices` or `/voices`); Gemini TTS (L16); ElevenLabs (`pcm_24000`); Ofox (`/audio/speech`: Gemini as PCM, ElevenLabs as MP3 that is decoded, with ElevenLabs' stock voices) — all wrapped as 24 kHz mono WAV so they concatenate with Kokoro |
 
 **Structured output.** Text runs always go extract → validate against the Zod schema → one `json-repair` call → fail
 clearly. `packages/ai-text` recovers JSON from prose, fences, trailing commas and cut-off responses before giving up.

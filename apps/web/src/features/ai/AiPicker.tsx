@@ -229,7 +229,8 @@ export function ModelPicker({ cap }: { cap: AiCapability }) {
             list={`${id}-models`}
             placeholder={cred ? (suggestions[0] ?? "model id") : defaultModel}
             value={choice.model}
-            onChange={(e) => setChoice(cap, { model: e.target.value })}
+            // A model can have voices of its own, so the picked voice does not carry over.
+            onChange={(e) => setChoice(cap, { model: e.target.value, ...(cap === "tts" ? { voice: "" } : {}) })}
           />
           <datalist id={`${id}-models`}>
             {(cred ? suggestions : [defaultModel]).map((m) => (
@@ -269,7 +270,7 @@ export function ModelPicker({ cap }: { cap: AiCapability }) {
           <Link to="/account" className="underline">
             Add your own API keys
           </Link>{" "}
-          to pick OpenAI, Anthropic, Google, Meta, OpenRouter, ElevenLabs and more.
+          to pick OpenAI, Anthropic, Google, Meta, OpenRouter, Ofox, ElevenLabs and more.
         </p>
       )}
     </div>

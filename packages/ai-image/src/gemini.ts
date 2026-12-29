@@ -68,12 +68,14 @@ const tokens = (details: TokenDetail[] | undefined, modality: string) =>
 
 /** Google Gemini image models (Nano Banana family) via generateContent. The only module that knows Gemini formats. */
 export class GeminiImageProvider implements ImageAIProvider {
-  readonly provider = "google";
+  readonly provider: string;
   readonly model: string;
   private readonly limiter: ConcurrencyLimiter;
 
   constructor(
     private readonly opts: {
+      /** Who serves the model, when it is not Google itself (a gateway speaking Gemini's protocol). */
+      provider?: string;
       apiKey: string;
       baseUrl: string;
       model: string;
@@ -87,6 +89,7 @@ export class GeminiImageProvider implements ImageAIProvider {
     },
   ) {
     if (!opts.apiKey) throw new Error("GOOGLE_API_KEY is not configured");
+    this.provider = opts.provider ?? "google";
     this.model = opts.model;
     this.limiter = new ConcurrencyLimiter(opts.maxConcurrency);
   }
