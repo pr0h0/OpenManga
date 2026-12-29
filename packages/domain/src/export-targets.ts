@@ -105,9 +105,9 @@ export const EXPORT_TARGETS: ExportTarget[] = [
       webtoon: { width: 800, maxChunkHeight: 1280, format: "jpg", split: true, exactHeight: true },
       jpgQuality: 90,
     },
-    limits: { imageWidth: 800, maxImageHeight: 1280, maxImageBytes: 2 * MB, maxTotalBytes: 20 * MB },
+    limits: { maxImages: 100, imageWidth: 800, maxImageHeight: 1280, maxImageBytes: 2 * MB, maxTotalBytes: 20 * MB },
     notes: [
-      "Images 800 px wide, at most 1280 px tall and 2 MB each, 20 MB per episode; JPG or PNG.",
+      "Images 800 px wide, at most 1280 px tall and 2 MB each; up to 100 images and 20 MB per episode; JPG or PNG.",
       "Images upload in name order: the numbered names (…_01, …_02) keep the strip in sequence.",
     ],
   },
