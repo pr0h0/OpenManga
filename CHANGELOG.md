@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Planning:** chapters keep their dialogue when the project's language differs from the story's. Since 0.26.0 such plans
+  could come back with few spoken lines or none. Plan a chapter again if its bubbles are missing.
+
 ## [0.26.0] — 2026-12-29
 
 French lettering, safer webtoon exports and chapter plans in the project's language, contributed by QuentinVG, with
