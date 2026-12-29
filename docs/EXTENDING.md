@@ -213,7 +213,7 @@ compiled sections; this section is only about editing the registry.
 
    | | Text | Image |
    | --- | --- | --- |
-   | How to bump | Add a **new export** (`chapterPlanningV8`) and append it to `TEXT_TEMPLATES`, leaving the old exports registered | Increment `version` **in place** on the existing export and edit its body |
+   | How to bump | Add a **new export** (`chapterPlanningV9`) and append it to `TEXT_TEMPLATES`, leaving the old exports registered | Increment `version` **in place** on the existing export and edit its body |
    | Old versions in code | Kept and still registered (`narration` has v1–v6 live) | Not kept — only the current body exists |
 
    So `characterReferenceV1` is at `version: 5` and `panelGenerationV1` at `version: 8`: the `V1` in those export names
@@ -223,8 +223,8 @@ compiled sections; this section is only about editing the registry.
 4. **Point the caller at the new version.** The registry holds every version; the *live* one is whichever the caller
    imports. Nothing selects it automatically. Update both sides or the job will record the wrong template:
    - `apps/worker/src/handlers/text.ts` builds the messages (`storyAnalysisV3.build(…)`, the one-call plan
-     `shotPlanningV4` / `stripPlanningV4` / `chapterPlanningV8` by format, the scene-by-scene passes
-     `chapterOutlineV3` + `scenePagesV4` and their strip/shot twins, `panelPromptsV5`, `narrationV6`).
+     `shotPlanningV4` / `stripPlanningV5` / `chapterPlanningV9` by format, the scene-by-scene passes
+     `chapterOutlineV3` + `scenePagesV5` and their strip/shot twins, `panelPromptsV5`, `narrationV6`).
    - The API route that *creates* the job stamps `templateName` / `templateVersion` on the row —
      `apps/api/src/routes/stories.ts`, `chapters.ts`, `pages.ts`, `audio.ts` (narration text), `vision.ts`,
      `generations.ts` (the YouTube package text).
