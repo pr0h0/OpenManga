@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The Docker images, CI and the scripts run on Bun 1.5 (was 1.4).
+
 ### Fixed
 
 - **Export covers:** a long title on an EPUB or book PDF cover now wraps to up to three lines and shrinks to fit. It used

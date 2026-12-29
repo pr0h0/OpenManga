@@ -113,7 +113,7 @@ describe("fal queue", () => {
     expect(String((s.calls.at(-1)!.body as { image_url: string }).image_url)).toStartWith("data:image/jpeg;base64,");
     const denied = stub([[/storage\/upload\/initiate/, () => json({ detail: "bad key" }, 401)]]);
     const q = new FalVideoProvider({ apiKey: "k", model, baseUrl: "https://queue.fal.run", fetch: denied.fetch });
-    expect(q.submit(req())).rejects.toMatchObject({ code: "auth" });
+    await expect(q.submit(req())).rejects.toMatchObject({ code: "auth" });
   });
 
   test("polling: queued, running, then the video downloaded; a failure that ends COMPLETED is an error", async () => {
@@ -179,7 +179,7 @@ describe("fal queue", () => {
       baseUrl: "https://queue.fal.run",
       fetch: stub([]).fetch,
     });
-    expect(p.submit(req({ image: null }))).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(p.submit(req({ image: null }))).rejects.toMatchObject({ code: "invalid_request" });
   });
 
   test("a bare request id (no stored URLs) is polled at the app's queue path", async () => {
