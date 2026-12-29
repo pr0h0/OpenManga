@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.26.1] — 2026-12-29
+
+Brings back dialogue that 0.26.0 lost when planning chapters into another language. No migrations. Pull the new images and
+run `docker compose up -d`.
+
 ### Fixed
 
 - **Planning:** chapters keep their dialogue when the project's language differs from the story's. Since 0.26.0 such plans
