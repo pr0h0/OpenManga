@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **WEBTOON Canvas exports:** an episode over the platform's 100 images is now reported.
 - **Webtoon exports:** images sort in strip order by name past 99 images (`_100` came before `_11`) and past 26 pieces
   of one cut image. JPG pieces are encoded once instead of twice, so they are a little sharper.
+- **Lettering:** no-break spaces in bubbles, captions, cover titles and thumbnail headlines are kept, so French `?`, `!`
+  and `»` stay on the line of the word before them. They used to become ordinary spaces, where a line could break.
+  Captions burned into videos keep them too.
 
 ## [0.25.0] — 2026-12-23
 

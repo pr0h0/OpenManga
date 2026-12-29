@@ -8,6 +8,7 @@ import {
   cropsToFrame,
   fadeFrames,
   frameSizeFor,
+  LINE_BREAK,
   type Motion,
   motionPath,
   type PageFraming,
@@ -300,8 +301,9 @@ export function captionChunks(cues: Cue[], style: CaptionStyle): Cue[] {
   return cues.flatMap((c) => {
     const words = c.text
       .trim()
-      .split(/\s+/)
+      .split(LINE_BREAK)
       .filter(Boolean)
+      .flatMap((w) => ([...w].length > chars ? w.split(/\s+/) : [w]))
       .flatMap((w) => w.match(long) ?? [w]);
     if (!words.length) return [];
     const size = Math.ceil(words.length / Math.ceil(words.length / max));

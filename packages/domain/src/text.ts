@@ -2,7 +2,9 @@ import type { Bubble, Frame } from "@openmanga/schemas";
 
 /** Approximate glyph advance as a fraction of font size. Shared by editor + compositor so wraps match. */
 const WIDE = /[MWmw@%#]/;
-const NARROW = /[il.,;:!'|1 ]/;
+const NARROW = /[il.,;:!'|1 \u00a0\u202f]/;
+/** Where a line may break: any whitespace but the no-break spaces (U+00A0, U+202F). */
+export const LINE_BREAK = /[^\S\u00a0\u202f]+/;
 export function measureText(text: string, fontSize: number) {
   let w = 0;
   for (const ch of text) w += WIDE.test(ch) ? 0.82 : NARROW.test(ch) ? 0.32 : /[A-Z]/.test(ch) ? 0.64 : 0.54;
@@ -10,10 +12,13 @@ export function measureText(text: string, fontSize: number) {
 }
 
 export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
+  // Words joined by no-break spaces that fit no line come apart at those spaces, not mid-word.
+  const words = (para: string) =>
+    para.split(LINE_BREAK).flatMap((w) => (measureText(w, fontSize) > maxWidth ? w.split(/\s+/) : w));
   const lines: string[] = [];
   for (const para of text.split(/\r?\n/)) {
     let line = "";
-    for (const word of para.split(/\s+/).filter(Boolean)) {
+    for (const word of words(para).filter(Boolean)) {
       const candidate = line ? `${line} ${word}` : word;
       if (measureText(candidate, fontSize) <= maxWidth || !line) {
         if (!line && measureText(word, fontSize) > maxWidth) {
