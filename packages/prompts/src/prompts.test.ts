@@ -10,6 +10,7 @@ import {
   chapterPlanningV5,
   chapterPlanningV6,
   chapterPlanningV7,
+  chapterPlanningV8,
   characterReferenceV1,
   continuityCheckV1,
   coverageSheetV1,
@@ -43,6 +44,7 @@ import {
   storyAnalysisV2,
   stripPlanningV2,
   stripPlanningV3,
+  stripPlanningV4,
   styleSection,
   untrusted,
   withProjectRules,
@@ -283,8 +285,20 @@ describe("panel prompt compilation", () => {
     expect(planningTemplates({ format: "film", filmFrame: "9:16" }).plan.name).toBe("vertical-shot-planning");
     expect(planningTemplates({ format: "film", filmFrame: "9:16" }).pages.system).toContain("tall 9:16 frame");
     expect(planningTemplates({ format: "film" }).plan).toBe(shotPlanningV4);
-    expect(planningTemplates({ format: "vertical", filmFrame: "9:16" }).plan).toBe(stripPlanningV3);
-    expect(planningTemplates({}).plan).toBe(chapterPlanningV7);
+    expect(planningTemplates({ format: "vertical", filmFrame: "9:16" }).plan).toBe(stripPlanningV4);
+    expect(planningTemplates({}).plan).toBe(chapterPlanningV8);
+  });
+
+  test("the passes that write lettering name the project's language; film has no lettering", () => {
+    for (const s of [{}, { format: "vertical" }]) {
+      const t = planningTemplates(s);
+      for (const x of [t.plan, t.pages]) expect(x.system).toContain("project_data.project.language");
+    }
+    for (const s of [{ format: "film" }, { format: "film", filmFrame: "9:16" }]) {
+      const t = planningTemplates(s);
+      for (const x of [t.plan, t.pages]) expect(x.system).not.toContain("project_data.project.language");
+    }
+    expect(chapterPlanningV7.system).not.toContain("LANGUAGE:");
   });
 
   test("deterministic", () => {

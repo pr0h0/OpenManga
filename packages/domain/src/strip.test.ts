@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PanelSeam } from "@openmanga/schemas";
-import { chunkStrip, featherMask, type StripBlock, stripLayout } from "./strip.ts";
+import { chunkStrip, featherMask, type StripBlock, stripImageName, stripLayout } from "./strip.ts";
 
 const block = (height: number, seam?: PanelSeam): StripBlock => ({ data: new Uint8Array(1), height, seam });
 const tops = (blocks: StripBlock[], gap = 40) => stripLayout(blocks, { gap }).placements.map((p) => p.top);
@@ -116,4 +116,16 @@ test("a fade band scales with its panels too", () => {
   const band = Math.round(1000 * 0.1);
   expect(l.bands[0]!.height).toBe(band * 3);
   expect(l.placements[1]!.top).toBe(1000 + band);
+});
+
+test("image names sort in strip order whatever the counts", () => {
+  const names = (count: number) => Array.from({ length: count }, (_, index) => stripImageName("e", { index, count }));
+  expect(names(3)).toEqual(["e_webtoon_01", "e_webtoon_02", "e_webtoon_03"]);
+  const pieces = (count: number) =>
+    Array.from({ length: count }, (_, index) => stripImageName("e", { index: 0, count: 1 }, { index, count }));
+  expect(pieces(2)).toEqual(["e_webtoon_01_a", "e_webtoon_01_b"]);
+  for (const list of [names(120), names(1000), pieces(26), pieces(60), pieces(703)]) {
+    expect([...list].sort()).toEqual(list);
+    expect(new Set(list).size).toBe(list.length);
+  }
 });

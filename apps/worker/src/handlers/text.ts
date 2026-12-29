@@ -519,6 +519,7 @@ async function projectPlanningData(deps: WorkerDeps, projectId: string, chapterI
       project: {
         title: project?.title,
         type: project?.projectType,
+        language: project ? `${languageName(project.language)} (${project.language})` : undefined,
         readingDirection: project?.readingDirection,
         worldNotes: project?.settings.worldNotes,
       },

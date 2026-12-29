@@ -96,6 +96,26 @@ export function chunkStrip<T extends SeamedBlock>(blocks: T[], maxHeight: number
   return chunks;
 }
 
+/**
+ * An exported strip image's name, without extension. Platforms sort uploads by name, so for one export the names
+ * must sort in strip order whatever the counts.
+ */
+export function stripImageName(
+  prefix: string,
+  image: { index: number; count: number },
+  piece?: { index: number; count: number },
+) {
+  const number = String(image.index + 1).padStart(Math.max(2, String(image.count).length), "0");
+  const name = `${prefix}_webtoon_${number}`;
+  if (!piece) return name;
+  let letters = "";
+  for (let i = piece.index, left = piece.count - 1; letters === "" || left > 0; i = Math.floor(i / 26)) {
+    letters = String.fromCharCode(97 + (i % 26)) + letters;
+    left = Math.floor(left / 26);
+  }
+  return `${name}_${letters}`;
+}
+
 /** A vertical alpha ramp for one block's edges, as an SVG mask composited with `dest-in`. */
 export function featherMask(width: number, height: number, top: number, bottom: number) {
   const stops: string[] = [];
