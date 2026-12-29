@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   several segments. Everything past the limit used to be dropped without a word. Found in a community fork by Sean Wu.
 - `WORKER_IDLE_STOP_SECONDS` in `.env` now reaches the containers; Docker Compose did not pass it on, so the worker
   always used 300. Found in a community fork by kdvops.
+- **Lettering:** no-break spaces in bubbles, captions, cover titles and thumbnail headlines are kept, so French `?`, `!`
+  and `»` stay on the line of the word before them. They used to become ordinary spaces, where a line could break.
+  Captions burned into videos keep them too.
 
 ## [0.25.0] — 2026-12-23
 

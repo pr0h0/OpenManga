@@ -11,6 +11,7 @@ import {
   estimateCostUsd,
   hashOf,
   LAYOUT_TEMPLATES,
+  measureText,
   placeBubble,
   readingOrder,
   segmentNarration,
@@ -95,6 +96,14 @@ describe("text", () => {
     expect(lines.length).toBeGreaterThan(1);
     expect(wrapText("Supercalifragilisticexpialidocious", 60, 20).length).toBeGreaterThan(1);
     expect(wrapText("a\nb", 1000, 20)).toEqual(["a", "b"]);
+  });
+  test("a line never breaks at a no-break space, unless the joined words fit no line", () => {
+    for (const nb of ["\u00a0", "\u202f"]) {
+      const width = measureText("Tu viens", 20);
+      expect(wrapText(`Tu viens${nb}?`, width, 20)).toEqual(["Tu", `viens${nb}?`]);
+      expect(wrapText(`«${nb}Bonjour${nb}»`, measureText("Bonjour", 20), 20)).toEqual(["«", "Bonjour", "»"]);
+      expect(measureText(nb, 20)).toBe(measureText(" ", 20));
+    }
   });
   test("bubble placement avoids faces and stays in panel", () => {
     const panel = { x: 0.1, y: 0.1, width: 0.8, height: 0.4 };
