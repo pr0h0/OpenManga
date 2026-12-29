@@ -57,6 +57,7 @@ import {
   type SeamedBlock,
   SHORTS_DEFAULT_MS,
   stillSize,
+  stripImageName,
   trimSizeIn,
   youtubeChapters,
 } from "@openmanga/domain";
@@ -506,6 +507,28 @@ async function buildExport(
       for (const [i, chunk] of chunks.entries()) {
         const loaded = await Promise.all(chunk.map(async (b) => ({ ...b, data: await Bun.file(b.path).bytes() })));
         const strip = await renderStrip(loaded, width, gap);
+        const image = { index: i, count: chunks.length };
+        // A platform that refuses taller images gets this one cut into pieces that stack back seamlessly.
+        if (opts.webtoon.exactHeight && strip.height > maxH) {
+          const out = zip ?? new ZipWriter(join(dir, "webtoon.zip"));
+          const count = Math.ceil(strip.height / maxH);
+          for (let k = 0; k < count; k++) {
+            const top = k * maxH;
+            const h = Math.min(maxH, strip.height - top);
+            const img = sharp(strip.data, { limitInputPixels: false }).extract({ left: 0, top, width, height: h });
+            const piece = new Uint8Array(
+              await (opts.webtoon.format === "jpg"
+                ? img.jpeg({ quality: opts.jpgQuality, mozjpeg: true })
+                : img.png()
+              ).toBuffer(),
+            );
+            const pieceName = `${stripImageName(prefix, image, { index: k, count })}.${opts.webtoon.format}`;
+            parts.push({ name: pieceName, width, height: h, bytes: piece.byteLength });
+            await out.add(pieceName, piece);
+          }
+          if (!zip) return [{ name: `${prefix}_webtoon.zip`, path: await out.close(), mime: "application/zip", parts }];
+          continue;
+        }
         const data =
           opts.webtoon.format === "jpg"
             ? new Uint8Array(
@@ -514,26 +537,7 @@ async function buildExport(
                   .toBuffer(),
               )
             : strip.data;
-        const name = `${prefix}_webtoon_${String(i + 1).padStart(2, "0")}.${opts.webtoon.format}`;
-        // A platform that refuses taller images gets this one cut into pieces that stack back seamlessly.
-        if (opts.webtoon.exactHeight && strip.height > maxH) {
-          const out = zip ?? new ZipWriter(join(dir, "webtoon.zip"));
-          for (let top = 0, k = 0; top < strip.height; top += maxH, k++) {
-            const h = Math.min(maxH, strip.height - top);
-            const img = sharp(data, { limitInputPixels: false }).extract({ left: 0, top, width, height: h });
-            const piece = new Uint8Array(
-              await (opts.webtoon.format === "jpg"
-                ? img.jpeg({ quality: opts.jpgQuality, mozjpeg: true })
-                : img.png()
-              ).toBuffer(),
-            );
-            const pieceName = name.replace(/\.(\w+)$/, `_${String.fromCharCode(97 + k)}.$1`);
-            parts.push({ name: pieceName, width, height: h, bytes: piece.byteLength });
-            await out.add(pieceName, piece);
-          }
-          if (!zip) return [{ name: `${prefix}_webtoon.zip`, path: await out.close(), mime: "application/zip", parts }];
-          continue;
-        }
+        const name = `${stripImageName(prefix, image)}.${opts.webtoon.format}`;
         if (!zip)
           return [
             {

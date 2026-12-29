@@ -33,6 +33,15 @@ test("WEBTOON Canvas: image height, size and the episode total; a wrong width is
   expect(issues[0]!.message).toContain("and 6 more");
 });
 
+test("WEBTOON Canvas takes 100 images per episode", () => {
+  const t = exportTarget("webtoon_canvas")!;
+  const images = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `${i}`, width: 800, height: 1280 }));
+  expect(checkExportTarget(t, { images: images(100) })).toEqual([]);
+  expect(checkExportTarget(t, { images: images(101) }).map((i) => [i.code, i.level])).toEqual([
+    ["too_many_images", "block"],
+  ]);
+});
+
 test("KDP page counts", () => {
   const t = exportTarget("kdp_paperback")!;
   expect(checkExportTarget(t, { pages: 12 })[0]!.code).toBe("too_few_pages");
