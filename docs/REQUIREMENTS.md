@@ -20,7 +20,7 @@ Desktop; running the services directly on the host OS is not supported.
 | --- | --- | --- |
 | PostgreSQL | **17** (`postgres:17-alpine`) | `docker-compose.yml` |
 | Redis | **7** (`redis:7-alpine`), AOF on, `maxmemory` 512 MB (`REDIS_MAXMEMORY`), `maxmemory-policy noeviction` | `docker-compose.yml` |
-| Bun | **1.4** (`oven/bun:1.4-debian`); CI pins `1.4.2` | `deploy/docker/*.Dockerfile`, `.github/workflows/ci.yml` |
+| Bun | **1.5** (`oven/bun:1.5-debian`); CI pins `1.5.0` | `deploy/docker/*.Dockerfile`, `.github/workflows/ci.yml` |
 | nginx | **1.31-alpine** | `deploy/docker/nginx.Dockerfile` |
 | ffmpeg | Debian package in the app image | `deploy/docker/app.Dockerfile` |
 | Python (Kokoro only) | **3.12-slim** with CPU-only `torch==2.11.0` | `services/kokoro/Dockerfile` |

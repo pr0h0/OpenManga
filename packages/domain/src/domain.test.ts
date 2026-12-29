@@ -11,6 +11,7 @@ import {
   estimateCostUsd,
   hashOf,
   LAYOUT_TEMPLATES,
+  measureText,
   placeBubble,
   readingOrder,
   segmentNarration,
@@ -96,6 +97,14 @@ describe("text", () => {
     expect(wrapText("Supercalifragilisticexpialidocious", 60, 20).length).toBeGreaterThan(1);
     expect(wrapText("a\nb", 1000, 20)).toEqual(["a", "b"]);
   });
+  test("a line never breaks at a no-break space, unless the joined words fit no line", () => {
+    for (const nb of ["\u00a0", "\u202f"]) {
+      const width = measureText("Tu viens", 20);
+      expect(wrapText(`Tu viens${nb}?`, width, 20)).toEqual(["Tu", `viens${nb}?`]);
+      expect(wrapText(`«${nb}Bonjour${nb}»`, measureText("Bonjour", 20), 20)).toEqual(["«", "Bonjour", "»"]);
+      expect(measureText(nb, 20)).toBe(measureText(" ", 20));
+    }
+  });
   test("bubble placement avoids faces and stays in panel", () => {
     const panel = { x: 0.1, y: 0.1, width: 0.8, height: 0.4 };
     const face = { x: 0.1, y: 0.1, width: 0.4, height: 0.2 };
@@ -129,6 +138,19 @@ describe("narration segmentation", () => {
   test("overlong sentence splits on pauses then words", () => {
     const s = `${"word ".repeat(200).trim()}.`;
     for (const seg of segmentNarration(s, 100)) expect(seg.text.length).toBeLessThanOrEqual(100);
+  });
+  test("a single word over the limit is split, not cut off", () => {
+    const word = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
+    const segs = segmentNarration(`He screamed ${word} and fell.`, 100).map((s) => s.text);
+    for (const s of segs) expect(s.length).toBeLessThanOrEqual(100);
+    expect(segs.join("").replace(/\s/g, "")).toBe(`Hescreamed${word}andfell.`);
+    // Emoji are two units long: pieces stay within the limit and no emoji is cut in half.
+    const emoji = segmentNarration(`a${"😀".repeat(120)}`, 100).map((s) => s.text);
+    for (const s of emoji) {
+      expect(s.length).toBeLessThanOrEqual(100);
+      expect(s).not.toMatch(/^[\udc00-\udfff]|[\ud800-\udbff]$/);
+    }
+    expect(emoji.join("")).toBe(`a${"😀".repeat(120)}`);
   });
   test("timeline accumulates", () => {
     const tl = buildTimeline("c", [
