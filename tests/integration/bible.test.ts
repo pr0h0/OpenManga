@@ -114,7 +114,7 @@ test("planning, panel prompts, narration and panel images receive the bible in e
   const plan = await alice.post<{ job: { id: string } }>(`/api/chapters/${ch1}/plan`, {}, 202);
   const planned = await finished(plan.job.id, "chapter plan");
   expect(planned.status).toBe("completed");
-  expect(planned.compiledPrompt).toContain("[template:scene-pages-v4]");
+  expect(planned.compiledPrompt).toContain("[template:scene-pages-v5]");
   expect(planned.compiledPrompt).toContain('"language":"English (en)"');
   expect(planned.compiledPrompt).toContain("Scar on the LEFT jaw.");
   expect(planned.compiledPrompt).toContain("Right arm in a sling.");

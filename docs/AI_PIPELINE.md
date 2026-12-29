@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Story analysis | `story_analysis` / text-ai | `story-analysis` v3 | `StoryAnalysis` → review → apply creates characters/versions/aliases/outfits, locations, props, chapters; on a project that already has them it is additive (existing chapters keep their pages, new ones are inserted, nothing is removed; `GET /api/story-analyses/:id/diff` shows the changes first) |
 | AI rewrite | `story_rewrite` / text-ai | `story-rewrite` v1 | a new `story_revisions` row |
-| Chapter planning | `chapter_plan` / text-ai | `chapter-outline` v3 then `scene-pages` v4 once per scene (`shot-outline`/`scene-shots` for a film project, `vertical-shot-outline`/`vertical-scene-shots` for a 9:16 one, `strip-outline`/`scene-strip` for a vertical strip); a batched run makes one call with `page-planning` v8, `shot-planning` v4 or `strip-planning` v4 | `ChapterPlan` → scenes, beats, pages (layout template), panels, panel specs, bubbles and SFX (placed at once with auto-placement on, else kept on the panel for Editor → Lettering → Letter from plan, placed in the panel's planned negative space), narration captions, chapter memory |
+| Chapter planning | `chapter_plan` / text-ai | `chapter-outline` v3 then `scene-pages` v5 once per scene (`shot-outline`/`scene-shots` for a film project, `vertical-shot-outline`/`vertical-scene-shots` for a 9:16 one, `strip-outline`/`scene-strip` for a vertical strip); a batched run makes one call with `page-planning` v9, `shot-planning` v4 or `strip-planning` v5 | `ChapterPlan` → scenes, beats, pages (layout template), panels, panel specs, bubbles and SFX (placed at once with auto-placement on, else kept on the panel for Editor → Lettering → Letter from plan, placed in the panel's planned negative space), narration captions, chapter memory |
 | Panel prompt prep | `page_prompts` / text-ai | `panel-prompts` v5 | per-panel prompt draft sections (`panels.prompt_draft`, status `prompt-ready`) |
 | Narration text | `narration_text` / text-ai | `narration` v6 | narration lines → TTS segments |
 | References | `character_reference` … `style_reference` / image-generation | `character-reference`, `prop-reference` v5, `location-reference` v6 (location and prop take a kind: panorama, sheet, multi-angle; a location one of its states, drawn from the approved design), `style-reference` v5 | full-resolution canonical asset + a draft `reference_assets` row |
@@ -305,7 +305,7 @@ itself is deterministic ffmpeg work in the worker: see `docs/DEPLOYMENT.md` for 
 ## Prompt quality rules
 
 Rules that came from production output, all versioned (old text versions stay registered for reproducibility) —
-`story-analysis` v3, `page-planning` v8, `shot-planning` v4, `panel-prompts` v5, `narration` v6 and the image
+`story-analysis` v3, `page-planning` v9, `shot-planning` v4, `panel-prompts` v5, `narration` v6 and the image
 templates:
 
 - **Bibles are drawable**: concrete descriptors, apparent age as a range, one default outfit with colours and
@@ -337,7 +337,7 @@ of the time. Five layers, all visible to the user:
   description when the image was made. When a draft description changes, its references report `stale: true` — the old
   image still shows the old look and is attached to every panel. Migrating panels onto a version with no fresh
   approved reference returns 409 `no_approved_reference` unless `force: true`.
-- **Art direction binds planning**: since `page-planning` v4 and `panel-prompts` v2 (live: v8 and v5) the planner
+- **Art direction binds planning**: since `page-planning` v4 and `panel-prompts` v2 (live: v9 and v5) the planner
   receives `artDirection` (preset, lighting, custom style) and must keep `lighting` and `emotion` inside it — no
   horror lighting or distressed moods in a warm comedy, and never lone figure + underlighting + distressed mood +
   high or tilted camera together.

@@ -1182,9 +1182,28 @@ export const chapterPlanningV8 = defineTextTemplate<Parameters<typeof chapterPla
     return chapterPlanningV1.build.call(this, i);
   },
 });
+/** v9: v8's rule cost dialogue: planned into another language, chapters lost over half their lines. Follows v7, not v8. */
+export const chapterPlanningV9 = defineTextTemplate<Parameters<typeof chapterPlanningV1.build>[0]>({
+  name: "page-planning",
+  version: 9,
+  description: chapterPlanningV7.description,
+  system: chapterPlanningV7.system
+    .replace(templateHeader("page-planning", 7), templateHeader("page-planning", 9))
+    .replace(
+      DATA_RULE,
+      [
+        "LANGUAGE: dialogue, narration captions and sound effects are lettered in the language named by project_data.project.language. When the chapter text is in another language, letter its spoken lines in translation: keep every line of dialogue you would have kept if the chapter were already in that language, and never drop or shorten one because it needs translating.",
+        DATA_RULE,
+      ].join("\n\n"),
+    ),
+  build(i) {
+    return chapterPlanningV1.build.call(this, i);
+  },
+});
 export const shotPlanningV4 = shotPlanning(chapterPlanningV7, 4);
 export const stripPlanningV3 = stripPlanning(chapterPlanningV7, 3);
 export const stripPlanningV4 = stripPlanning(chapterPlanningV8, 4);
+export const stripPlanningV5 = stripPlanning(chapterPlanningV9, 5);
 export const chapterOutlineV3 = outlinePass(chapterPlanningV7, "chapter-outline", 3);
 export const stripOutlineV3 = outlinePass(stripPlanningV3, "strip-outline", 3);
 export const shotOutlineV3 = outlinePass(shotPlanningV4, "shot-outline", 3);
@@ -1192,6 +1211,8 @@ export const scenePagesV3 = pagePass(chapterPlanningV7, "scene-pages", 3);
 export const sceneStripV3 = pagePass(stripPlanningV3, "scene-strip", 3);
 export const scenePagesV4 = pagePass(chapterPlanningV8, "scene-pages", 4);
 export const sceneStripV4 = pagePass(stripPlanningV4, "scene-strip", 4);
+export const scenePagesV5 = pagePass(chapterPlanningV9, "scene-pages", 5);
+export const sceneStripV5 = pagePass(stripPlanningV5, "scene-strip", 5);
 export const sceneShotsV3 = pagePass(shotPlanningV4, "scene-shots", 3);
 /** Vertical film (9:16 shots): the same planner, composing for a phone held upright. */
 export const verticalShotPlanningV1 = shotPlanning(chapterPlanningV7, 1, "9:16");
@@ -1203,8 +1224,8 @@ export function planningTemplates(s: { format?: string; filmFrame?: string }) {
   if (s.format === "film" && s.filmFrame === "9:16")
     return { plan: verticalShotPlanningV1, outline: verticalShotOutlineV1, pages: verticalSceneShotsV1 };
   if (s.format === "film") return { plan: shotPlanningV4, outline: shotOutlineV3, pages: sceneShotsV3 };
-  if (s.format === "vertical") return { plan: stripPlanningV4, outline: stripOutlineV3, pages: sceneStripV4 };
-  return { plan: chapterPlanningV8, outline: chapterOutlineV3, pages: scenePagesV4 };
+  if (s.format === "vertical") return { plan: stripPlanningV5, outline: stripOutlineV3, pages: sceneStripV5 };
+  return { plan: chapterPlanningV9, outline: chapterOutlineV3, pages: scenePagesV5 };
 }
 
 /** v5: panel prompt sections respect the story bible in effect for the page's scene. */
@@ -1537,6 +1558,10 @@ export const TEXT_TEMPLATES = [
   stripPlanningV4,
   scenePagesV4,
   sceneStripV4,
+  chapterPlanningV9,
+  stripPlanningV5,
+  scenePagesV5,
+  sceneStripV5,
   panelPromptsV5,
   narrationV6,
   bibleExtractV1,
