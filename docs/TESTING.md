@@ -15,7 +15,8 @@ Run them inside a container to keep the host clean: `./scripts/bunx.sh <cmd>` mo
 `oven/bun:1.4-debian` and caches installs in the `openmanga-bun-cache` volume (`OM_ENV_FILE` and `OM_DOCKER_ARGS`
 are passed through). It joins a Docker network only when you name one in `OM_NETWORK`, e.g.
 `OM_NETWORK=openmanga_internal` to reach the compose stack's `postgres` and `redis`; never point tests at a
-production stack's network.
+production stack's network. If installs fail with `EACCES` on `/cache`, the volume belongs to another user:
+`docker volume rm openmanga-bun-cache` and run the script again.
 
 ## Unit
 
