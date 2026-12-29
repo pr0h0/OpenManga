@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **DeepSeek:** an empty answer (a bare `null`) is retried. It used to fail the whole job, such as a chapter plan.
+
 ## [0.26.0] — 2026-12-29
 
 French lettering, safer webtoon exports and chapter plans in the project's language, contributed by QuentinVG, with

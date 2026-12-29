@@ -176,6 +176,17 @@ describe("DeepSeekTextProvider over HTTP", () => {
     expect(seen).toHaveLength(3);
   }, 20000);
 
+  test("retries an answer whose body is null or not JSON", async () => {
+    for (const body of ["null", "<html>"]) {
+      const { f, seen } = fakeFetch([() => new Response(body), () => ok("fine")]);
+      const r = await make(f).generateText({ messages: [{ role: "user", content: "x" }] });
+      expect(r.text).toBe("fine");
+      expect(seen).toHaveLength(2);
+    }
+    const { f } = fakeFetch([() => new Response("null", { status: 401 })]);
+    await expect(make(f).generateText({ messages: [] })).rejects.toMatchObject({ code: "auth" });
+  }, 20000);
+
   test("does not retry 401", async () => {
     const { f, seen } = fakeFetch([
       () => new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 }),
