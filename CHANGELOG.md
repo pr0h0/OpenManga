@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   several segments. Everything past the limit used to be dropped without a word. Found in a community fork by Sean Wu.
 - `WORKER_IDLE_STOP_SECONDS` in `.env` now reaches the containers; Docker Compose did not pass it on, so the worker
   always used 300. Found in a community fork by kdvops.
+- **Planning:** dialogue, captions and sound effects are written in the project's language. The planner was never told
+  which one it was. Check the language of a project left on the default, English, before planning a chapter again.
 
 ## [0.25.0] — 2026-12-23
 
