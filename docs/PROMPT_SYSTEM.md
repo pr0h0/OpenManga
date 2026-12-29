@@ -13,7 +13,7 @@ Two kinds, defined in two files:
 `defineTextTemplate()` and the shared helpers (`templateHeader`, `schemaInstructions`, `untrusted`, `DATA_RULE`) are in
 `packages/prompts/src/text-templates.ts`. `packages/prompts/src/index.ts` exposes `allTemplateRecords()`, which flattens
 both arrays into `{ name, version, kind, description, body, sha256 }` — the single list the database sync reads. Every
-`system` string starts with `templateHeader(name, version)` (`[template:page-planning-v8]`), so a compiled prompt names
+`system` string starts with `templateHeader(name, version)` (`[template:page-planning-v9]`), so a compiled prompt names
 its own template.
 
 ## Registered templates
@@ -24,12 +24,12 @@ versions stay in the array so old jobs remain reproducible.
 | Template | Versions registered | Live version | Imported by |
 | --- | --- | --- | --- |
 | `story-analysis` | 1, 2, 3 | 3 | `apps/api/src/routes/stories.ts`, `apps/worker/src/handlers/text.ts` |
-| `page-planning` | 1–8 | 8 | `apps/api/src/routes/chapters.ts`, `apps/worker/src/handlers/text.ts` (the single call a batched plan makes) |
+| `page-planning` | 1–9 | 9 | `apps/api/src/routes/chapters.ts`, `apps/worker/src/handlers/text.ts` (the single call a batched plan makes) |
 | `shot-planning` | 1–4 | 4 | same two files, for `format: "film"` projects |
 | `vertical-shot-planning`, `vertical-shot-outline`, `vertical-scene-shots` | 1 | 1 | the same, for film projects with `filmFrame: "9:16"` (`shot-planning` v4 composing for a tall frame; `planningTemplates` picks the set for a project) |
-| `strip-planning` | 1–4 | 4 | same two files, for `format: "vertical"` projects |
+| `strip-planning` | 1–5 | 5 | same two files, for `format: "vertical"` projects |
 | `chapter-outline`, `shot-outline`, `strip-outline` | 1–3 | 3 | `apps/worker/src/handlers/text.ts` (split planning, pass 1) |
-| `scene-pages`, `scene-strip` | 1–4 | 4 | `apps/worker/src/handlers/text.ts` (split planning, pass 2) |
+| `scene-pages`, `scene-strip` | 1–5 | 5 | `apps/worker/src/handlers/text.ts` (split planning, pass 2) |
 | `scene-shots` | 1–3 | 3 | `apps/worker/src/handlers/text.ts` (split planning, pass 2) |
 | `panel-prompts` | 1–5 | 5 | `apps/api/src/routes/pages.ts`, `apps/worker/src/handlers/text.ts` |
 | `narration` | 1–6 | 6 | `apps/api/src/routes/audio.ts`, `apps/worker/src/handlers/text.ts` |
@@ -56,7 +56,7 @@ references take a `kind` (panorama, sheet, multi-angle; see `docs/IMAGE_REFERENC
 records the version that drew it.
 
 `shot-planning` and `strip-planning` are derived from `page-planning` by string replacement (`shot-planning` v1 from
-`page-planning` v3, v2 from v5, v3 from v6, v4 from v7; `strip-planning` v1 from v5, v2 from v6, v3 from v7, v4 from v8): same schema and rules, re-framed
+`page-planning` v3, v2 from v5, v3 from v6, v4 from v7; `strip-planning` v1 from v5, v2 from v6, v3 from v7, v4 from v8, v5 from v9): same schema and rules, re-framed
 as a film director's shot list (one shot per page, no dialogue or negative space) or a vertical strip (one full-width
 panel per page, with height and seams). The outline and page passes of split planning are derived from each of those
 in turn, so a change to `page-planning` can reach all nine.
@@ -91,6 +91,9 @@ present. An empty bible adds nothing, so a project without one compiles the same
 `page-planning` v8 (and `strip-planning` v4, `scene-pages` v4, `scene-strip` v4) adds one rule: dialogue, captions and
 sound effects are written in the project's language (`project_data.project.language`), whatever language the chapter
 text is in. The outline passes write no lettering and film plans have none, so both stay on the v7 text.
+
+`page-planning` v9 (and `strip-planning` v5, `scene-pages` v5, `scene-strip` v5) rewords that rule. With v8, chapters
+planned into another language lost over half their dialogue; v9 says to keep every line and translate it.
 
 ## Versioning and the database
 

@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.26.1] — 2026-12-29
+
+Brings back dialogue that 0.26.0 lost when planning chapters into another language. No migrations. Pull the new images and
+run `docker compose up -d`.
+
+### Fixed
+
+- **Planning:** chapters keep their dialogue when the project's language differs from the story's. Since 0.26.0 such plans
+  could come back with few spoken lines or none. Plan a chapter again if its bubbles are missing.
+- **DeepSeek:** an empty answer (a bare `null`) is retried. It used to fail the whole job, such as a chapter plan.
+
 ## [0.26.0] — 2026-12-29
 
 French lettering, safer webtoon exports and chapter plans in the project's language, contributed by QuentinVG, with

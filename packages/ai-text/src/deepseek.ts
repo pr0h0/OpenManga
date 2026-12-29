@@ -127,15 +127,17 @@ export class DeepSeekTextProvider implements TextAIProvider {
     } catch (e) {
       throw classifyFetchError(this.provider, e);
     }
-    let body: DeepSeekResponse = {};
+    let parsed: DeepSeekResponse | null = null;
     try {
-      body = JSON.parse(bodyText) as DeepSeekResponse;
-    } catch {
-      if (res.ok)
-        throw new ProviderError(this.provider, "invalid_response", "DeepSeek returned a non-JSON HTTP body", {
-          requestId: headerRequestId ?? undefined,
-        });
-    }
+      parsed = JSON.parse(bodyText) as DeepSeekResponse | null;
+    } catch {}
+    // DeepSeek has answered 200 with a bare `null`, which is valid JSON.
+    if (!parsed && res.ok)
+      throw new ProviderError(this.provider, "invalid_response", "DeepSeek returned no usable HTTP body", {
+        requestId: headerRequestId ?? undefined,
+        retryable: true,
+      });
+    const body = parsed ?? {};
     if (!res.ok) {
       const code = classifyHttpStatus(res.status);
       throw new ProviderError(
