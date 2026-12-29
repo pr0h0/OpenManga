@@ -20,6 +20,7 @@ import {
   effectLayers,
   featherMask,
   framePolygon,
+  LINE_BREAK,
   layoutBubbleText,
   measureText,
   outlinePath,
@@ -741,7 +742,7 @@ export function chunkBlocks<T extends { height: number }>(blocks: T[], maxHeight
 /** Greedy word wrap into at most `maxLines` lines of about `perLine` characters; the rest joins the last line. */
 function wrapWords(text: string, perLine: number, maxLines: number) {
   const lines: string[] = [];
-  for (const w of text.trim().split(/\s+/).filter(Boolean)) {
+  for (const w of text.trim().split(LINE_BREAK).filter(Boolean)) {
     const last = lines.at(-1);
     if (last !== undefined && (last.length + 1 + w.length <= perLine || lines.length === maxLines))
       lines[lines.length - 1] = `${last} ${w}`;
@@ -893,7 +894,7 @@ const COVER_FACE = 1.35;
 /** A cover title's lines and font size: one line when it fits, else up to three, shrunk until they do. */
 function fitCoverTitle(text: string, width: number) {
   // wrapText keeps line breaks, and four of them would never fit three lines at any size.
-  const title = text.trim().replace(/\s+/g, " ");
+  const title = text.trim().split(LINE_BREAK).join(" ");
   const room = (width * 0.92) / COVER_FACE;
   const longestWord = Math.max(1, ...title.split(" ").map((w) => measureText(w, 1)));
   // wrapText breaks a word wider than the room, so no size starts above what the longest word needs.

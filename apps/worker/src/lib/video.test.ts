@@ -63,6 +63,15 @@ test("Shorts captions split a cue into even word groups timed by length", () => 
   expect(captionChunks([{ ...cue, text: "  " }], "center")).toEqual([]);
 });
 
+test("captions keep no-break spaces unless the joined words are too long", () => {
+  const texts = (text: string) => captionChunks([{ startMs: 0, endMs: 1000, text }], "bottom").map((c) => c.text);
+  expect(texts("Tu viens avec moi ce\u00a0? Oui je viens\u202f!")).toEqual([
+    "Tu viens avec moi",
+    "ce\u00a0? Oui je viens\u202f!",
+  ]);
+  expect(texts("extraordinaire\u00a0extraordinaire")).toEqual(["extraordinaire extraordinaire"]);
+});
+
 test("the ASS file is sized to the frame and escapes override braces", () => {
   const ass = toAss([{ startMs: 0, endMs: 61_250, text: "Hi {there}" }], "center", 1080, 1920);
   expect(ass).toContain("PlayResX: 1080\nPlayResY: 1920");
